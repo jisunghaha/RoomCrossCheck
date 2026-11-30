@@ -6,7 +6,7 @@ import RoomCard from "../components/RoomCard.jsx";
 /**
  * scope="favorites"는 메인의 관심 매물(내가 찜한 매물), scope="all"은 전체 공개 매물 둘러보기다.
  */
-export default function RoomsPage({ onAdd, onDetail, navigate, scope = "favorites" }) {
+export default function RoomsPage({ onAdd, onDetail, onEdit, onDelete, navigate, scope = "favorites" }) {
   const { rooms: allRooms, selected, clearSelected } = useRooms();
   const explore = scope === "all";
   const rooms = explore ? allRooms : allRooms.filter((r) => r.favorite);
@@ -115,7 +115,7 @@ export default function RoomsPage({ onAdd, onDetail, navigate, scope = "favorite
         <div className="room-grid">
           {visible.length ? (
             visible.map((r) => (
-              <RoomCard key={r.id} room={r} onDetail={onDetail} />
+              <RoomCard key={r.id} room={r} onDetail={onDetail} onEdit={onEdit} onDelete={onDelete} />
             ))
           ) : (
             <div className="empty">

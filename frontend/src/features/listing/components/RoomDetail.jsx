@@ -10,6 +10,13 @@ export default function RoomDetail({ room: r, onEdit, onDelete, onVisit }) {
         <AuditBadge room={r} />
         <h2>{r.name}</h2>
         <p>{r.address}</p>
+        {/* 등록자와 관리자에게만 보이는 관리 버튼. 삭제는 확인 창을 한 번 더 거친다. */}
+        {r.editable !== false && (
+          <div className="detail-manage" role="group" aria-label="매물 관리">
+            <button className="secondary" onClick={onEdit}>정보 수정</button>
+            <button className="danger-button" onClick={onDelete}>매물 삭제</button>
+          </div>
+        )}
       </div>
       <RoomScene theme={r.theme} />
       <div className="detail-prices">
@@ -33,19 +40,9 @@ export default function RoomDetail({ room: r, onEdit, onDelete, onVisit }) {
       <h3>건물별 거주 평가</h3>
       <RatingGrid reviews={reviews} building={r.building} />
       <div className="modal-actions">
-        {r.editable !== false && (
-          <button className="text-button danger" onClick={onDelete}>
-            매물 삭제
-          </button>
-        )}
         <button className="secondary" aria-pressed={!!r.favorite} onClick={() => toggleFavorite(r.id)}>
           {r.favorite ? "♥ 관심 매물 해제" : "♡ 관심 매물 담기"}
         </button>
-        {r.editable !== false && (
-          <button className="secondary" onClick={onEdit}>
-            정보 수정
-          </button>
-        )}
         <button className="primary" onClick={onVisit}>
           방문 기록하기
         </button>

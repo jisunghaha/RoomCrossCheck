@@ -66,6 +66,8 @@ export default function App() {
             scope={page === "explore" ? "all" : "favorites"}
             onAdd={() => navigate("register")}
             onDetail={(id) => setModal({ type: "detail", id })}
+            onEdit={(id) => setModal({ type: "form", id })}
+            onDelete={(id) => setModal({ type: "delete", id })}
             navigate={navigate}
           />
         )}

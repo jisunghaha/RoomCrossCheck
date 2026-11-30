@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { RoomProvider } from "../src/app/state/RoomContext.jsx";
@@ -16,6 +16,7 @@ function setup() {
     load: vi.fn().mockResolvedValue({ rooms: [mineRoom, otherRoom], reviews: [], visits: {}, reviewStats: {}, checklist: null, comparison: [] }),
     saveFavorite: vi.fn(async (id, on) => ({ ...otherRoom, favorite: on, favoriteCount: on ? 3 : 2 })),
     saveComparison: vi.fn().mockResolvedValue([]),
+    deleteRoom: vi.fn().mockResolvedValue(undefined),
   };
   render(<RoomProvider repository={repo}><App /></RoomProvider>);
   return { repo, user: userEvent.setup() };
@@ -83,4 +84,28 @@ test("registration checks the building register before saving and sends only the
   await user.click(screen.getByRole("button", { name: "확정 저장" }));
   expect(saveRoom.mock.calls[0][0]).toMatchObject({ name: "근생 의심 방", officialSearchId: "s2", officialBuildingId: "b1", officialUnitId: "u1" });
   expect(saveRoom.mock.calls[0][0]).not.toHaveProperty("official");
+});
+
+test("my listing card has a manage menu that deletes after confirmation; others' cards have none", async () => {
+  const { repo, user } = setup();
+  await screen.findByText("내가 올린 방");
+  await user.click(screen.getByRole("link", { name: /매물 둘러보기/ }));
+  await screen.findByText("다른 회원 방");
+  expect(screen.queryByRole("button", { name: "다른 회원 방 관리 메뉴" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "내가 올린 방 관리 메뉴" }));
+  await user.click(screen.getByRole("menuitem", { name: "매물 삭제" }));
+  const dialog = within(screen.getByRole("dialog", { name: "매물 삭제 확인" }));
+  expect(repo.deleteRoom).not.toHaveBeenCalled();
+  await user.click(dialog.getByRole("button", { name: "삭제하기" }));
+  expect(repo.deleteRoom).toHaveBeenCalledWith("m1");
+  await waitFor(() => expect(screen.queryByText("내가 올린 방")).not.toBeInTheDocument());
+});
+
+test("listing detail shows edit and delete at the top for the owner", async () => {
+  const { user } = setup();
+  await user.click((await screen.findAllByRole("button", { name: /^내가 올린 방/ })).find(b => b.className === "card-title"));
+  const manage = within(screen.getByRole("group", { name: "매물 관리" }));
+  expect(manage.getByRole("button", { name: "정보 수정" })).toBeInTheDocument();
+  await user.click(manage.getByRole("button", { name: "매물 삭제" }));
+  expect(screen.getByRole("dialog", { name: "매물 삭제 확인" })).toBeInTheDocument();
 });

@@ -1876,3 +1876,17 @@ summary {
   .verdict-row > span:last-of-type { grid-column: 2 / 4; text-align: left; }
 }
 .text-danger { color: #b42318; }
+
+/* 매물 삭제는 되돌릴 수 없어 빨간 테두리 버튼으로 눈에 띄게 둔다. */
+.danger-button { border: 1px solid #e3a59c; background: #fff; color: #b42318; border-radius: 10px; padding: 10px 16px; font-weight: 600; cursor: pointer; }
+.danger-button:hover { background: #fbe4e1; }
+.modal-actions .danger-button { margin-right: auto; }
+.detail-manage { display: flex; gap: 8px; margin-top: 12px; }
+.detail-manage button { padding: 8px 14px; font-size: 13px; }
+/* 매물 카드의 관리 메뉴(⋯). 등록자·관리자에게만 보인다. */
+.card-menu { position: absolute; top: 48px; right: 12px; z-index: 7; }
+.card-menu > button { border: 0; border-radius: 999px; width: 32px; height: 32px; background: #ffffffe6; color: #3d473a; font-size: 18px; line-height: 1; cursor: pointer; }
+.card-menu-list { position: absolute; right: 0; top: 38px; min-width: 128px; background: #fff; border: 1px solid #e6e9e1; border-radius: 10px; padding: 4px; box-shadow: 0 8px 24px #1f2a1f1f; display: grid; }
+.card-menu-list button { border: 0; background: none; text-align: left; padding: 9px 12px; border-radius: 8px; font-size: 13px; cursor: pointer; color: #2b3a2f; }
+.card-menu-list button:hover { background: #f3f4ef; }
+.card-menu-list button.danger { color: #b42318; }

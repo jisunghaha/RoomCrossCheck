@@ -1,8 +1,14 @@
+import { useState } from "react";
 import { useRooms } from "../../../app/state/RoomContext.jsx";
 import { money, audit, statistics } from "../../../shared/lib/domain.js";
 import { Icon, RoomScene, AuditBadge } from "../../../shared/ui/UI.jsx";
-export default function RoomCard({ room: r, onDetail }) {
+/**
+ * 매물 카드. 등록자·관리자에게는 ⋯ 메뉴로 정보 수정·삭제를 보여 준다(삭제는 상위에서 확인 창을 띄운다).
+ */
+export default function RoomCard({ room: r, onDetail, onEdit, onDelete }) {
   const { reviews, selected, toggleSelected, toggleFavorite } = useRooms();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const manage = r.editable !== false && (onEdit || onDelete);
   const a = audit(r),
     s = statistics(reviews, r.building),
     picked = selected.includes(r.id);
@@ -28,6 +34,22 @@ export default function RoomCard({ room: r, onDetail }) {
         >
           {r.favorite ? "♥" : "♡"}{r.favoriteCount > 0 && <span>{r.favoriteCount}</span>}
         </button>
+        {manage && (
+          <div
+            className="card-menu"
+            onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMenuOpen(false); }}
+            onKeyDown={(e) => { if (e.key === "Escape") setMenuOpen(false); }}
+          >
+            <button type="button" aria-label={`${r.name} 관리 메뉴`} aria-haspopup="menu" aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((open) => !open)}>⋯</button>
+            {menuOpen && (
+              <div className="card-menu-list" role="menu">
+                {onEdit && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onEdit(r.id); }}>정보 수정</button>}
+                {onDelete && <button type="button" role="menuitem" className="danger" onClick={() => { setMenuOpen(false); onDelete(r.id); }}>매물 삭제</button>}
+              </div>
+            )}
+          </div>
+        )}
         <AuditBadge room={r} />
         <span className="badge muted">{r.source !== "server" ? "가상·브라우저 매물" : r.mine ? "내가 등록" : "공개 매물"}</span>
       </div>
