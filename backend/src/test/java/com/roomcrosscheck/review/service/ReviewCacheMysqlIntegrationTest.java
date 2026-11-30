@@ -63,7 +63,7 @@ class ReviewCacheMysqlIntegrationTest {
         ReflectionTestUtils.setField(user, "id", 1L);
         MemberPrincipal author = new MemberPrincipal(user);
         var request = new ListingRequest("테스트 매물", "부산광역시 가상구 21", null, 300000L,
-            null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null);
         String key = listings.saveAndFlush(new Listing(request, author.userId(), null)).building;
         var reviewRequest = new ReviewRequest(key, "2025년", "통계 캐시 갱신을 검증하는 테스트 후기", Map.of("방음", 4));
         var writer = new TransactionTemplate(transactionManager);
