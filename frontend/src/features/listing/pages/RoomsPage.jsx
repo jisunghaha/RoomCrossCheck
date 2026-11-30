@@ -3,8 +3,13 @@ import { useRooms } from "../../../app/state/RoomContext.jsx";
 import { audit } from "../../../shared/lib/domain.js";
 import { Icon, PageHeading } from "../../../shared/ui/UI.jsx";
 import RoomCard from "../components/RoomCard.jsx";
-export default function RoomsPage({ onAdd, onDetail, navigate }) {
-  const { rooms, selected, clearSelected } = useRooms();
+/**
+ * scope="favorites"는 메인의 관심 매물(내가 찜한 매물), scope="all"은 전체 공개 매물 둘러보기다.
+ */
+export default function RoomsPage({ onAdd, onDetail, navigate, scope = "favorites" }) {
+  const { rooms: allRooms, selected, clearSelected } = useRooms();
+  const explore = scope === "all";
+  const rooms = explore ? allRooms : allRooms.filter((r) => r.favorite);
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState("all"),
     [sort, setSort] = useState("recent");
@@ -15,6 +20,7 @@ export default function RoomsPage({ onAdd, onDetail, navigate }) {
           (r) =>
             (r.name + " " + r.address).includes(query) &&
             (filter === "all" ||
+              (filter === "mine" && r.mine) ||
               (filter === "match" && audit(r).rate === 100) ||
               (filter === "check" && audit(r).rate !== 100)),
         )
@@ -29,9 +35,9 @@ export default function RoomsPage({ onAdd, onDetail, navigate }) {
   return (
     <>
       <PageHeading
-        kicker="A PLACE TO CALL HOME"
-        title="나에게 맞는 방, 차근차근."
-        description="저장한 매물의 조건과 실제 거주 경험을 함께 살펴보세요."
+        kicker={explore ? "EXPLORE ROOMS" : "A PLACE TO CALL HOME"}
+        title={explore ? "모두가 등록한 방을 둘러보세요." : "나에게 맞는 방, 차근차근."}
+        description={explore ? "마음에 드는 방은 하트를 눌러 관심 매물에 담아 두세요." : "찜한 매물의 조건과 실제 거주 경험을 함께 살펴보세요."}
       >
         <button className="primary" onClick={onAdd}>
           <Icon name="plus" />새 매물 등록
@@ -39,7 +45,7 @@ export default function RoomsPage({ onAdd, onDetail, navigate }) {
       </PageHeading>
       <section className="overview">
         {[
-          ["home", "", "저장한 매물", rooms.length],
+          ["home", "", explore ? "전체 매물" : "관심 매물", rooms.length],
           ["shield", "green", "공식정보 일치", matched],
           ["book", "amber", "추가 확인 필요", rooms.length - matched],
         ].map(([icon, color, title, count]) => (
@@ -65,14 +71,15 @@ export default function RoomsPage({ onAdd, onDetail, navigate }) {
       <section className="list-section">
         <div className="section-title">
           <h2>
-            관심 매물 <span>{rooms.length}</span>
+            {explore ? "전체 매물" : "관심 매물"} <span>{rooms.length}</span>
           </h2>
-          <p>마음에 드는 방을 골라 비교해 보세요</p>
+          <p>{explore ? "모든 회원이 등록한 매물이에요" : "마음에 드는 방을 골라 비교해 보세요"}</p>
         </div>
         <div className="toolbar">
           <div className="tabs">
             {[
-              ["all", "전체 매물"],
+              ["all", "전체"],
+              ["mine", "내가 등록"],
               ["match", "정보 일치"],
               ["check", "확인 필요"],
             ].map(([value, label]) => (
@@ -112,8 +119,11 @@ export default function RoomsPage({ onAdd, onDetail, navigate }) {
             ))
           ) : (
             <div className="empty">
-              <h3>찾는 매물이 없어요</h3>
-              <p>검색 조건을 바꾸거나 새 매물을 등록해 보세요.</p>
+              <h3>{!explore && !rooms.length ? "아직 찜한 매물이 없어요" : "찾는 매물이 없어요"}</h3>
+              <p>{!explore && !rooms.length ? "매물 둘러보기에서 마음에 드는 방에 하트를 눌러 보세요." : "검색 조건을 바꾸거나 새 매물을 등록해 보세요."}</p>
+              {!explore && !rooms.length && (
+                <button className="secondary" onClick={() => navigate("explore")}>매물 둘러보기</button>
+              )}
             </div>
           )}
         </div>

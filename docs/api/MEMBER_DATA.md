@@ -12,17 +12,29 @@ SFR-001 권한 보완, SFR-009~011 방문·비교, SFR-017~019 후기·통계·�
 | 경로 | 비로그인 | 회원 | 관리자 |
 |---|---|---|---|
 | `GET /api/community/**`, `GET /api/reviews` | 조회 가능 | 조회 가능 | 조회 가능 |
-| 매물·광고·건축물대장·방문 기록·체크리스트·비교 선택 | 401 | 본인 것만 | 본인 것만 |
+| 매물 조회, 찜, 방문 기록 남기기 | 401 | 모든 매물 | 모든 매물 |
+| 매물 수정·삭제, 건축물대장 조회·저장 | 401 | 내가 등록한 매물만 (아니면 403) | 모든 매물 |
+| 광고 원본, 내 방문 기록·체크리스트·비교 선택 조회 | 401 | 본인 것만 | 본인 것만 |
 | 후기 작성·삭제, 신고 접수 | 401 | 가능 (삭제는 본인 후기) | 가능 (모든 후기 삭제) |
 | `/api/admin/**` | 401 | 403 | 가능 |
 
-## 매물·광고 소유권 (SFR-001·002·008)
+## 매물 공개 범위와 관리 권한 (SFR-001·002·008)
 
-`listings.owner_id`, `advertisements.owner_id`에 등록한 회원 번호를 저장합니다. 응답에는 포함하지 않습니다.
+매물은 로그인한 모든 회원에게 공개됩니다. `listings.owner_id`, `advertisements.owner_id`에 등록한 회원 번호를 저장하며 응답에는 포함하지 않습니다.
 
-- `GET /api/listings`: 본인 매물만 최신순으로 반환합니다.
-- `GET/PATCH/DELETE /api/listings/{id}`, `POST /api/listings/{id}/official/search`, `PUT /api/listings/{id}/official`: 본인 매물이 아니면 404입니다. 건축물대장 외부 호출 전에 확인합니다.
-- `DELETE /api/listings/{id}`: 그 매물의 방문 기록도 함께 삭제합니다. 공개 후기는 남습니다.
+- `GET /api/listings`: 전체 매물을 최신순으로 반환합니다. 각 매물에 요청한 회원 기준 `mine`(내가 등록), `editable`(등록자 또는 관리자), `favorite`(내가 찜), `favoriteCount`(찜한 회원 수)를 붙입니다.
+- `GET /api/listings/{id}`: 누구 매물이든 조회할 수 있습니다.
+- `PATCH/DELETE /api/listings/{id}`, `POST /api/listings/{id}/official/search`, `PUT /api/listings/{id}/official`: 등록자와 관리자만 가능하며, 그 밖에는 403입니다. 건축물대장 외부 호출 전에 확인합니다.
+- `POST /api/listings`: 같은 주소(동·호 포함)의 매물이 이미 있으면 등록자와 관계없이 409입니다. 등록하면 등록자의 관심 매물에 자동으로 들어갑니다.
+- `DELETE /api/listings/{id}`: 그 매물의 찜과 모든 회원의 방문 기록도 함께 삭제합니다. 공개 후기는 남습니다.
+
+## 관심 매물 (SFR-011)
+
+`listing_favorites` 테이블에 (매물, 회원)마다 한 건 저장합니다.
+
+- `PUT /api/listings/{id}/favorite`: 찜합니다. 이미 찜했으면 그대로 둡니다.
+- `DELETE /api/listings/{id}/favorite`: 찜을 해제합니다.
+- 화면의 메인 '관심 매물'은 찜한 매물만, '매물 둘러보기'는 전체 매물을 보여 줍니다. 비교 후보도 관심 매물입니다.
 - `/api/advertisements/**`: 본인 광고만 조회·확정·추출·수정합니다. Gemini 호출 전에 확인합니다. 다른 회원이 이미 쓴 `Idempotency-Key`를 재사용하면 409입니다.
 - 회원 연결 전에 만든 기존 매물·광고는 `owner_id`가 비어 있어 어느 회원에게도 보이지 않습니다. 필요하면 DB에서 소유자를 직접 지정합니다.
 
@@ -38,7 +50,7 @@ SFR-001 권한 보완, SFR-009~011 방문·비교, SFR-017~019 후기·통계·�
 
 ## 방문 기록 (SFR-010)
 
-`visit_records` 테이블, 매물당 한 건입니다.
+`listing_visits` 테이블, (매물, 회원)마다 한 건입니다. 다른 회원의 매물에도 내 방문 기록을 남길 수 있고, 조회는 본인 기록만 돌려줍니다. 예전 `visit_records` 자료는 서버 시작 때 이 테이블로 복사했으며 원래 테이블은 지우지 않았습니다.
 
 - `GET /api/visits` → `{ "<매물 ID>": { "checks": {"0": true, "c-1a2b": false}, "note": "", "visitedOn": "2026-11-20", "updatedAt": "..." } }`
 - `PUT /api/listings/{id}/visit` 본문 `{ "checks": {...}, "note": "...", "visitedOn": "2026-11-20" | null }`
@@ -60,7 +72,7 @@ SFR-001 권한 보완, SFR-009~011 방문·비교, SFR-017~019 후기·통계·�
 `member_preferences.comparison_listing_ids`에 저장합니다.
 
 - `GET /api/comparison` → `{ "listingIds": [...] }` (삭제된 매물은 빼고 반환)
-- `PUT /api/comparison` 본문 `{ "listingIds": [...] }`: 서로 다른 본인 매물 0~3개, 아니면 400
+- `PUT /api/comparison` 본문 `{ "listingIds": [...] }`: 서로 다른 매물 0~3개(누구 매물이든 가능), 아니면 400
 
 ## 거주 후기·통계 (SFR-017·018, PER-002)
 
@@ -70,7 +82,8 @@ SFR-001 권한 보완, SFR-009~011 방문·비교, SFR-017~019 후기·통계·�
   - 응답 `{ "reviews": [...], "stats": { "<키>": { "count": 3, "items": [{ "label": "방음", "count": 2, "value": 3.5 }, ...] } } }`
   - 후기에는 작성자 번호 대신 요청자 본인 여부 `mine`만 담습니다. `buildingLabel`은 끝의 동·층·호를 지운 공개 주소입니다.
 - `POST /api/reviews` 본문 `{ "building", "period", "body", "scores": { "방음": 1~5 | null, ... } }`
-  - 본인이 저장한 매물의 건물 키만 허용합니다. 아니면 404입니다.
+  - 등록된 매물이 있는 건물 키만 허용합니다. 아니면 404입니다. 같은 회원은 건물마다 한 번만 쓸 수 있습니다(409).
+- `GET /api/reviews` (건물 지정 없음): 전체 공개 후기 최근 300건과 그 건물들의 통계. 화면의 '전체 후기'에서 씁니다. 기본 화면은 관심 매물 건물의 후기입니다.
   - 평가 항목은 방음·수압·채광·환기·주차·관리·벌레·결로이며, 다른 항목이나 범위 밖 점수는 400입니다.
 - `DELETE /api/reviews/{id}`: 작성자 또는 관리자만 삭제할 수 있습니다.
 - 통계는 서버 메모리에 건물별로 10분 캐시합니다. 작성·삭제 시 해당 건물 캐시를 즉시 지웁니다. 서버를 재시작하면 다시 계산합니다.
@@ -116,8 +129,10 @@ SFR-001 권한 보완, SFR-009~011 방문·비교, SFR-017~019 후기·통계·�
 | `fk_listings_owner` | listings.owner_id → users | CASCADE |
 | `fk_listings_advertisement` | listings.advertisement_id → advertisements | SET NULL |
 | `fk_advertisements_owner` | advertisements.owner_id → users | CASCADE |
-| `fk_visit_records_listing` | visit_records.listing_id → listings | CASCADE |
-| `fk_visit_records_owner` | visit_records.owner_id → users | CASCADE |
+| `fk_listing_visits_listing` | listing_visits.listing_id → listings | CASCADE |
+| `fk_listing_visits_owner` | listing_visits.owner_id → users | CASCADE |
+| `fk_listing_favorites_listing` | listing_favorites.listing_id → listings | CASCADE |
+| `fk_listing_favorites_user` | listing_favorites.user_id → users | CASCADE |
 | `fk_member_preferences_user` | member_preferences.user_id → users | CASCADE |
 | `fk_password_reset_codes_user` | password_reset_codes.user_id → users | CASCADE |
 | `fk_oauth_accounts_user` | oauth_accounts.user_id → users | CASCADE |
@@ -133,11 +148,15 @@ SFR-001 권한 보완, SFR-009~011 방문·비교, SFR-017~019 후기·통계·�
 |---|---|---|
 | `uk_users_login_id`, `uk_users_email` | users.login_id / email | 같은 아이디·이메일로 다시 가입 |
 | `uk_listings_advertisement` | listings.advertisement_id | 한 광고로 매물을 두 번 등록 |
-| `uk_listings_owner_address` | listings.owner_id, address_key | 같은 회원이 같은 주소(동·호 포함)를 두 번 저장 |
+| `uk_listings_address` | listings.address_key | 같은 주소(동·호 포함)의 매물을 전체에서 두 번 등록 |
+| `uk_listing_favorites_listing_user` | listing_favorites.listing_id, user_id | 같은 매물을 두 번 찜 |
+| `uk_listing_visits_listing_owner` | listing_visits.listing_id, owner_id | 같은 매물에 방문 기록 두 건 |
 | `uk_building_reviews_author_building` | building_reviews.author_id, building_key | 같은 회원이 같은 건물에 후기를 두 번 작성 |
 | `uk_reports_target_reporter` | reports.target_type, target_id, reporter_id | 같은 대상을 두 번 신고 |
 | `uk_community_post_likes_post_user` | community_post_likes.post_id, user_id | 같은 글에 좋아요 두 번 |
-| 기본키 | visit_records.listing_id, member_preferences.user_id | 매물당 방문 기록·회원당 설정 한 건 |
+| 기본키 | member_preferences.user_id | 회원당 설정 한 건 |
+
+전체 기준 주소 제약(`uk_listings_address`)은 이미 같은 주소의 매물이 두 건 이상 있으면 적용을 건너뛰고 경고를 남깁니다. 이때는 예전 회원별 제약(`uk_listings_owner_address`)이 남아 있고, 서버 API는 전체 기준으로 새 중복 등록을 막습니다. 중복을 정리하면 다음 시작 때 전체 기준 제약이 적용되고 예전 제약은 지워집니다. 한 번만 해야 하는 전환 작업(기존 매물을 등록자의 찜으로 넣기)은 `schema_migrations`에 기록합니다.
 
 `address_key`는 괄호 참고주소·공백·쉼표를 지우고 소문자로 바꾼 전체 주소입니다. 건물 키와 달리 동·층·호를 남겨 같은 건물의 다른 호실은 따로 저장할 수 있습니다. 서버 API도 같은 규칙으로 먼저 검사해 409와 안내 문구를 돌려줍니다.
 

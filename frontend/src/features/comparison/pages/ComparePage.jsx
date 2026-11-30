@@ -71,8 +71,9 @@ export default function ComparePage({ navigate }) {
           매물 선택하기
         </button>
       </PageHeading>
+      {/* 비교 후보는 관심 매물이다. 다른 매물은 매물 둘러보기에서 찜하면 여기에 나온다. */}
       <div className="compare-picker">
-        {rooms.map((r) => (
+        {rooms.filter((r) => r.favorite || selected.includes(r.id)).map((r) => (
           <label key={r.id}>
             <input
               type="checkbox"

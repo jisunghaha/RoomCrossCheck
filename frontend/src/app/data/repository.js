@@ -84,8 +84,20 @@ export function createLocalRepository(storage = window.localStorage) {
     state = next;
     return result;
   }
+  // 브라우저 저장 모드에서는 모든 매물이 내 매물이다. 찜 목록이 없던 예전 자료는 전체를 관심 매물로 본다.
+  const favoriteIds = () => new Set(Array.isArray(state.favorites) ? state.favorites : state.rooms.map(r => r.id));
+  const withFlags = (s = state) => {
+    const ids = favoriteIds();
+    return { ...s, rooms: s.rooms.map(r => ({ ...r, mine: true, editable: true, favorite: ids.has(r.id), favoriteCount: ids.has(r.id) ? 1 : 0 })) };
+  };
   return {
-    mode: "local", initialState: () => state, load: async () => state,
+    mode: "local", initialState: () => withFlags(), load: async () => withFlags(),
+    async saveFavorite(id, on) {
+      const ids = favoriteIds();
+      if (on) ids.add(id); else ids.delete(id);
+      commit({ ...state, favorites: [...ids] });
+      return withFlags().rooms.find(r => r.id === id);
+    },
     async saveChecklist(items) { return commit({ ...state, checklist: items }, items); },
     async saveComparison(ids) { return commit({ ...state, comparison: ids }, ids); },
     async saveRoom(values, id) {
@@ -96,7 +108,9 @@ export function createLocalRepository(storage = window.localStorage) {
         tags: old?.tags || ["직접 등록"], theme: old?.theme || "sage", official: null,
         createdAt: old?.createdAt || new Date().toISOString().slice(0, 10),
       };
-      return commit({ ...state, rooms: old ? state.rooms.map(r => r.id === id ? saved : r) : [saved, ...state.rooms] }, saved);
+      const favorites = old ? state.favorites : [...favoriteIds(), saved.id];
+      commit({ ...state, favorites, rooms: old ? state.rooms.map(r => r.id === id ? saved : r) : [saved, ...state.rooms] });
+      return withFlags().rooms.find(r => r.id === saved.id);
     },
     async deleteRoom(id) {
       const visits = { ...state.visits }; delete visits[id];
@@ -133,7 +147,8 @@ export function createLocalRepository(storage = window.localStorage) {
 }
 
 /**
- * 배포 서버용 저장소. 매물·광고·방문 기록·체크리스트·비교 선택·후기를 로그인 회원 기준으로 서버에 저장한다.
+ * 배포 서버용 저장소. 매물·후기는 전체 공개이고, 찜·방문 기록·체크리스트·비교 선택은 로그인 회원 기준으로 서버에 저장한다.
+ * 매물마다 서버가 mine(내가 등록)·editable(등록자 또는 관리자)·favorite(내가 찜)·favoriteCount를 붙여 준다.
  * 시연용 가상 후기만 이 브라우저에 남기며 서버 후기와 섞어 표시한다.
  * @param {Object} [options] API 기본 경로, 요청 함수와 시연 후기를 둘 브라우저 저장소
  * @return {Object} RoomContext가 사용하는 저장소
@@ -146,8 +161,7 @@ export function createListingRepository({ baseUrl = "/api", fetchImpl = globalTh
   const id = value => encodeURIComponent(value);
   async function reviewsFor(buildings) {
     const keys = [...new Set(buildings.filter(Boolean))].slice(0, 50);
-    if (!keys.length) return { reviews: [], stats: {} };
-    const value = await api(`/reviews?${keys.map(key => `building=${id(key)}`).join("&")}`);
+    const value = await api(keys.length ? `/reviews?${keys.map(key => `building=${id(key)}`).join("&")}` : "/reviews");
     if (!Array.isArray(value?.reviews) || !value.stats || typeof value.stats !== "object") throw invalidResponse();
     return { reviews: value.reviews.map(review), stats: value.stats };
   }
@@ -162,8 +176,9 @@ export function createListingRepository({ baseUrl = "/api", fetchImpl = globalTh
       const rooms = await api("/listings");
       if (!Array.isArray(rooms)) throw invalidResponse();
       const loaded = rooms.map(value => asRoom(room({ ...value, tags: [] })));
+      // 건물을 지정하지 않고 요청해 전체 공개 후기(최근 300건)와 그 건물들의 통계를 받는다.
       const [visits, checklist, comparison, server] = await Promise.all([
-        api("/visits"), api("/visit-checklist"), api("/comparison"), reviewsFor(loaded.map(r => r.building)),
+        api("/visits"), api("/visit-checklist"), api("/comparison"), reviewsFor([]),
       ]);
       visit(visits);
       return {
@@ -178,6 +193,9 @@ export function createListingRepository({ baseUrl = "/api", fetchImpl = globalTh
         { method: listingId ? "PATCH" : "POST", json: payload }), tags: [] }));
     },
     deleteRoom: listingId => api(`/listings/${id(listingId)}`, { method: "DELETE" }),
+    async saveFavorite(listingId, on) {
+      return asRoom(room({ ...await api(`/listings/${id(listingId)}/favorite`, { method: on ? "PUT" : "DELETE" }), tags: [] }));
+    },
     setDemoReviews: (buildings, enabled) => local.setDemoReviews(buildings, enabled),
     /** 후기를 저장한 뒤 그 건물의 최신 통계를 함께 돌려준다. */
     async addReview(values) {

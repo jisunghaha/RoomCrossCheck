@@ -59,8 +59,10 @@ export default function App() {
         {page === "reports" && <ReportsPage member={member} />}
         {!blocked && page === "register" && <RegisterRoomPage navigate={navigate} />}
         {page === "community" && <CommunityPage authRevision={authRevision} />}
-        {!blocked && page === "rooms" && (
+        {!blocked && (page === "rooms" || page === "explore") && (
           <RoomsPage
+            key={page}
+            scope={page === "explore" ? "all" : "favorites"}
             onAdd={() => navigate("register")}
             onDetail={(id) => setModal({ type: "detail", id })}
             navigate={navigate}
@@ -124,7 +126,8 @@ export default function App() {
             <>
               <h2>이 매물을 삭제할까요?</h2>
               <p>
-                연결된 개인 방문 기록도 삭제됩니다. 공개 거주 후기는 유지됩니다.
+                이 매물은 모든 회원에게 공개된 매물이에요. 삭제하면 다른 회원의 관심 매물과 방문 기록에서도
+                사라집니다. 건물 단위 거주 후기는 유지됩니다.
               </p>
               <div className="modal-actions">
                 <button className="secondary" onClick={close}>

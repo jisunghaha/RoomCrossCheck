@@ -5,26 +5,30 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * SFR-010 매물 한 곳의 개인 방문 기록을 visit_records 테이블에 매핑한다.
- * <p>매물 ID를 기본키로 써서 매물당 한 건만 유지한다. 체크 결과의 키는 회원 체크리스트 항목 ID이며,
- * 항목을 지워도 과거 체크 값은 남겨 두고 화면에서 현재 항목만 표시한다. 공개 후기와 공유하지 않는다.
+ * SFR-010 회원 한 명이 매물 한 곳에 남긴 개인 방문 기록을 listing_visits 테이블에 매핑한다.
+ * <p>매물이 전체 공개되므로 같은 매물에 여러 회원이 각자 기록을 남긴다. (매물, 회원) 쌍마다 한 건이며
+ * 고유 제약과 외래키는 common.SchemaConstraints가 적용한다. 이전 visit_records 자료는 시작할 때 옮겨 온다.
+ * 체크 결과의 키는 회원 체크리스트 항목 ID이고, 공개 후기와 공유하지 않는다.
  */
 @Entity
-@Table(name = "visit_records", indexes = @Index(name = "idx_visit_records_owner", columnList = "owner_id"))
-public class VisitRecord {
+@Table(name = "listing_visits", indexes = @Index(name = "idx_listing_visits_owner", columnList = "owner_id"))
+public class ListingVisit {
     @Id
+    @Column(length = 36, nullable = false, updatable = false)
+    public String id = UUID.randomUUID().toString();
+
     @Column(name = "listing_id", length = 36, nullable = false, updatable = false)
     public String listingId;
 
-    /** 기록을 남긴 회원의 users.id. 매물 소유자와 같다. */
+    /** 기록을 남긴 회원의 users.id. 매물 등록자와 다를 수 있다. */
     @Column(name = "owner_id", nullable = false, updatable = false, columnDefinition = "bigint unsigned")
     public Long ownerId;
 
-    /** 체크리스트 항목 ID별 확인 여부. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "json")
     public Map<String, Boolean> checks = new LinkedHashMap<>();
@@ -32,7 +36,6 @@ public class VisitRecord {
     @Column(length = 2000)
     public String note;
 
-    /** 실제 또는 예정 방문일. 입력하지 않으면 null이다. */
     @Column(name = "visited_on")
     public LocalDate visitedOn;
 
@@ -42,9 +45,9 @@ public class VisitRecord {
     @Version
     public long version;
 
-    protected VisitRecord() {}
+    protected ListingVisit() {}
 
-    public VisitRecord(String listingId, Long ownerId) {
+    public ListingVisit(String listingId, Long ownerId) {
         this.listingId = listingId;
         this.ownerId = ownerId;
     }

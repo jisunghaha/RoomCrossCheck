@@ -56,7 +56,8 @@ test("API initial load can recover by retry without displaying demo", async () =
 
 test("listing bridge loads member data from the server and keeps only demo reviews in the browser", async () => {
   const { createListingRepository } = await import("../src/app/data/repository.js");
-  const saved = { id: "db-1", building: "addr:주소", name: "DB 방", address: "주소", createdAt: "2026-10-14" };
+  const saved = { id: "db-1", building: "addr:주소", name: "DB 방", address: "주소", createdAt: "2026-10-14",
+    mine: false, editable: false, favorite: true, favoriteCount: 3 };
   const serverReview = { id: "rv-1", building: "addr:주소", scores: { 방음: 4 }, mine: false };
   const stats = { "addr:주소": { count: 1, items: [] } };
   const fetchImpl = vi.fn(async (url, options = {}) => {
@@ -65,7 +66,8 @@ test("listing bridge loads member data from the server and keeps only demo revie
       : url === "/api/visits" ? { "db-1": { checks: { 0: true }, note: "", visitedOn: "2026-11-01" } }
       : url === "/api/visit-checklist" ? { items: [{ id: "c-1", label: "보일러", tip: "" }] }
       : url === "/api/comparison" ? { listingIds: ["db-1"] }
-      : url.startsWith("/api/reviews?") ? { reviews: [serverReview], stats } : null;
+      : url === "/api/reviews" ? { reviews: [serverReview], stats }
+      : url === "/api/listings/db-1/favorite" ? { ...saved, favorite: options.method === "PUT" } : null;
     return { ok: true, status: 200, json: async () => json };
   });
   localStorage.setItem("oneroom.frontend.v1", JSON.stringify({ rooms: [], visits: {}, reviews: [
@@ -74,10 +76,13 @@ test("listing bridge loads member data from the server and keeps only demo revie
   ] }));
   const repo = createListingRepository({ fetchImpl });
   const loaded = await repo.load();
-  expect(loaded.rooms[0]).toMatchObject({ id: "db-1", source: "server", official: null });
+  expect(loaded.rooms[0]).toMatchObject({ id: "db-1", source: "server", official: null, mine: false, editable: false, favorite: true, favoriteCount: 3 });
   expect(loaded.reviews.map(r => r.id)).toEqual(["review-demo:addr:주소:0", "rv-1"]);
   expect(loaded).toMatchObject({ reviewStats: stats, comparison: ["db-1"], checklist: [{ id: "c-1" }] });
-  expect(fetchImpl.mock.calls.find(([url]) => url.startsWith("/api/reviews?"))[0]).toBe("/api/reviews?building=addr%3A%EC%A3%BC%EC%86%8C");
+  // 후기는 전체 공개라 건물을 지정하지 않고 최근 후기를 받는다.
+  expect(fetchImpl.mock.calls.some(([url]) => url === "/api/reviews")).toBe(true);
+  expect((await repo.saveFavorite("db-1", false)).favorite).toBe(false);
+  expect(fetchImpl.mock.calls.find(([url]) => url === "/api/listings/db-1/favorite")[1].method).toBe("DELETE");
   await repo.saveRoom({ name: "DB 방", address: "주소", fee: null });
   const [, post] = fetchImpl.mock.calls.find(([url, o]) => url === "/api/listings" && o.method === "POST");
   expect(post.headers["X-XSRF-TOKEN"]).toBe("test-csrf");

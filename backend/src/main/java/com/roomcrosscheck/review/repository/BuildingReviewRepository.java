@@ -10,4 +10,5 @@ public interface BuildingReviewRepository extends JpaRepository<BuildingReview, 
     List<BuildingReview> findAllByBuildingKeyInOrderByCreatedAtDesc(Collection<String> buildingKeys);
     List<BuildingReview> findAllByBuildingKey(String buildingKey);
     boolean existsByAuthorIdAndBuildingKey(Long authorId, String buildingKey);
+    List<BuildingReview> findAllByOrderByCreatedAtDesc(org.springframework.data.domain.Pageable pageable);
 }

@@ -2,7 +2,7 @@ import { useRooms } from "../../../app/state/RoomContext.jsx";
 import { money, audit, statistics } from "../../../shared/lib/domain.js";
 import { Icon, RoomScene, AuditBadge } from "../../../shared/ui/UI.jsx";
 export default function RoomCard({ room: r, onDetail }) {
-  const { reviews, selected, toggleSelected } = useRooms();
+  const { reviews, selected, toggleSelected, toggleFavorite } = useRooms();
   const a = audit(r),
     s = statistics(reviews, r.building),
     picked = selected.includes(r.id);
@@ -19,8 +19,17 @@ export default function RoomCard({ room: r, onDetail }) {
           />
           <span>비교 선택</span>
         </label>
+        <button
+          type="button"
+          className={`favorite-toggle ${r.favorite ? "on" : ""}`}
+          aria-pressed={!!r.favorite}
+          aria-label={r.favorite ? `${r.name} 관심 매물에서 빼기` : `${r.name} 관심 매물에 담기`}
+          onClick={() => toggleFavorite(r.id)}
+        >
+          {r.favorite ? "♥" : "♡"}{r.favoriteCount > 0 && <span>{r.favoriteCount}</span>}
+        </button>
         <AuditBadge room={r} />
-        <span className="badge muted">{r.source === "server" ? "DB 저장 매물" : "가상·브라우저 매물"}</span>
+        <span className="badge muted">{r.source !== "server" ? "가상·브라우저 매물" : r.mine ? "내가 등록" : "공개 매물"}</span>
       </div>
       <div className="card-body">
         <div className="location">{r.address}</div>

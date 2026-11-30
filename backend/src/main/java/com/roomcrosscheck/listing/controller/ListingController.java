@@ -1,28 +1,36 @@
 package com.roomcrosscheck.listing.controller;
 
 import com.roomcrosscheck.auth.service.CurrentMember;
+import com.roomcrosscheck.auth.service.MemberPrincipal;
+import com.roomcrosscheck.favorite.domain.ListingFavorite;
+import com.roomcrosscheck.favorite.repository.ListingFavoriteRepository;
 import com.roomcrosscheck.listing.domain.Advertisement;
 import com.roomcrosscheck.listing.domain.BuildingKey;
 import com.roomcrosscheck.listing.domain.Listing;
 import com.roomcrosscheck.listing.dto.ListingRequest;
+import com.roomcrosscheck.listing.dto.ListingView;
 import com.roomcrosscheck.listing.repository.AdvertisementRepository;
 import com.roomcrosscheck.listing.repository.ListingRepository;
 import com.roomcrosscheck.listing.service.ListingAccess;
-import com.roomcrosscheck.visit.repository.VisitRecordRepository;
+import com.roomcrosscheck.visit.repository.ListingVisitRepository;
 
 import jakarta.validation.Valid;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
-import java.util.List;
 
 /**
- * SFR-008 저장 매물의 등록·조회·수정·삭제 API.
- * <p>목록과 상세는 로그인 회원 본인의 매물만 반환한다. 소유자는 서버 세션으로 정하며 요청 본문으로 바꿀 수 없다.
- * 같은 회원이 같은 주소(동·호 포함)를 다시 저장하거나, 한 광고로 매물을 두 번 만들면 409로 거부한다.
- * DB 고유 제약도 같은 규칙을 강제하므로 동시 요청도 막힌다.
+ * SFR-008 저장 매물과 SFR-011 관심 매물(찜) API.
+ * <p>매물은 로그인한 모든 회원에게 공개된다. 수정·삭제는 등록한 회원과 관리자만 할 수 있다.
+ * 같은 주소(동·호 포함)는 전체에서 한 건만 등록할 수 있고, 한 광고로는 매물을 하나만 만든다.
+ * DB 고유 제약도 같은 규칙을 강제하므로 동시 요청도 막힌다. 매물을 등록하면 등록자의 관심 매물에 자동으로 들어간다.
  */
 @RestController
 @RequestMapping("/api/listings")
@@ -30,30 +38,45 @@ public class ListingController {
     private final ListingRepository repository;
     private final ListingAccess access;
     private final CurrentMember member;
-    private final VisitRecordRepository visits;
+    private final ListingVisitRepository visits;
+    private final ListingFavoriteRepository favorites;
     private final AdvertisementRepository advertisements;
 
     public ListingController(ListingRepository repository, ListingAccess access, CurrentMember member,
-            VisitRecordRepository visits, AdvertisementRepository advertisements) {
+            ListingVisitRepository visits, ListingFavoriteRepository favorites, AdvertisementRepository advertisements) {
         this.repository = repository;
         this.access = access;
         this.member = member;
         this.visits = visits;
+        this.favorites = favorites;
         this.advertisements = advertisements;
     }
 
-    @GetMapping public List<Listing> all() {
-        return repository.findAllByOwnerIdOrderByCreatedAtDesc(member.requireId());
+    /** 전체 매물을 최신순으로 반환한다. 각 매물에 본인 여부·관리 가능 여부·찜 상태·찜 수를 붙인다. */
+    @GetMapping public List<ListingView> all() {
+        MemberPrincipal actor = member.require();
+        Set<String> mine = favorites.findAllByUserId(actor.userId()).stream()
+            .map(favorite -> favorite.listingId).collect(Collectors.toSet());
+        Map<String, Long> counts = counts();
+        return repository.findAllByOrderByCreatedAtDescIdDesc().stream()
+            .map(listing -> view(listing, actor, mine.contains(listing.id), counts.getOrDefault(listing.id, 0L)))
+            .toList();
     }
-    @GetMapping("/{id}") public Listing one(@PathVariable String id) { return access.requireOwned(id); }
+
+    @GetMapping("/{id}") public ListingView one(@PathVariable String id) {
+        Listing listing = access.requireVisible(id);
+        return view(listing, member.require());
+    }
+
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
-    public Listing create(@Valid @RequestBody ListingRequest request) {
-        Long ownerId = member.requireId();
+    @Transactional
+    public ListingView create(@Valid @RequestBody ListingRequest request) {
+        MemberPrincipal actor = member.require();
         String advertisementId = request.advertisementId() == null || request.advertisementId().isBlank()
             ? null : request.advertisementId();
         if (advertisementId != null) {
             Advertisement ad = advertisements.findById(advertisementId)
-                .filter(found -> Objects.equals(found.ownerId, ownerId))
+                .filter(found -> Objects.equals(found.ownerId, actor.userId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "광고 원본을 찾지 못했습니다."));
             if (ad.status != Advertisement.Status.REVIEWED) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "추출 값을 확인·저장한 광고만 매물로 등록할 수 있습니다.");
@@ -62,29 +85,71 @@ public class ListingController {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "이 광고로 이미 등록한 매물이 있습니다.");
             }
         }
-        if (repository.existsByOwnerIdAndAddressKey(ownerId, BuildingKey.ofFullAddress(request.address()))) {
-            throw duplicateAddress();
-        }
-        return repository.saveAndFlush(new Listing(request, ownerId, advertisementId));
+        if (repository.existsByAddressKey(BuildingKey.ofFullAddress(request.address()))) throw duplicateAddress();
+        Listing saved = repository.saveAndFlush(new Listing(request, actor.userId(), advertisementId));
+        favorites.saveAndFlush(new ListingFavorite(saved.id, actor.userId()));
+        return view(saved, actor);
     }
-    /** 수정 요청의 광고 ID는 무시한다. 주소를 바꿔 본인의 다른 매물과 겹치면 409다. */
-    @PatchMapping("/{id}") public Listing update(@PathVariable String id, @Valid @RequestBody ListingRequest request) {
-        Listing listing = access.requireOwned(id);
-        if (repository.existsByOwnerIdAndAddressKeyAndIdNot(listing.ownerId, BuildingKey.ofFullAddress(request.address()), listing.id)) {
+
+    /** 수정 요청의 광고 ID는 무시한다. 주소를 바꿔 다른 매물과 겹치면 409다. */
+    @PatchMapping("/{id}") public ListingView update(@PathVariable String id, @Valid @RequestBody ListingRequest request) {
+        Listing listing = access.requireManageable(id);
+        if (repository.existsByAddressKeyAndIdNot(BuildingKey.ofFullAddress(request.address()), listing.id)) {
             throw duplicateAddress();
         }
         listing.update(request);
-        return repository.saveAndFlush(listing);
+        return view(repository.saveAndFlush(listing), member.require());
     }
-    private static ResponseStatusException duplicateAddress() {
-        return new ResponseStatusException(HttpStatus.CONFLICT, "같은 주소의 매물을 이미 저장했습니다. 기존 매물을 수정해 주세요.");
-    }
-    /** 매물과 그 매물의 개인 방문 기록을 함께 삭제한다. 건물 단위 공개 후기는 유지한다. */
+
+    /** 매물과 그 매물의 찜·방문 기록을 함께 삭제한다. 건물 단위 공개 후기는 유지한다. */
     @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
     public void delete(@PathVariable String id) {
-        Listing listing = access.requireOwned(id);
-        visits.deleteById(listing.id);
+        Listing listing = access.requireManageable(id);
+        visits.deleteAllForListing(listing.id);
+        favorites.deleteAllForListing(listing.id);
         repository.delete(listing);
+    }
+
+    /** 관심 매물로 찜한다. 이미 찜했으면 그대로 둔다. */
+    @PutMapping("/{id}/favorite")
+    @Transactional
+    public ListingView favorite(@PathVariable String id) {
+        Listing listing = access.requireVisible(id);
+        Long userId = member.requireId();
+        if (!favorites.existsByListingIdAndUserId(listing.id, userId)) {
+            favorites.saveAndFlush(new ListingFavorite(listing.id, userId));
+        }
+        return view(listing, member.require());
+    }
+
+    /** 찜을 해제한다. 찜하지 않았어도 성공으로 처리한다. */
+    @DeleteMapping("/{id}/favorite")
+    @Transactional
+    public ListingView unfavorite(@PathVariable String id) {
+        Listing listing = access.requireVisible(id);
+        favorites.deleteFavorite(listing.id, member.requireId());
+        return view(listing, member.require());
+    }
+
+    private ListingView view(Listing listing, MemberPrincipal actor) {
+        boolean favorite = favorites.existsByListingIdAndUserId(listing.id, actor.userId());
+        return view(listing, actor, favorite, counts().getOrDefault(listing.id, 0L));
+    }
+
+    private static ListingView view(Listing listing, MemberPrincipal actor, boolean favorite, long count) {
+        return new ListingView(listing, Objects.equals(listing.ownerId, actor.userId()),
+            ListingAccess.canManage(listing, actor), favorite, count);
+    }
+
+    private Map<String, Long> counts() {
+        Map<String, Long> counts = new HashMap<>();
+        for (Object[] row : favorites.countByListing()) counts.put((String) row[0], (Long) row[1]);
+        return counts;
+    }
+
+    private static ResponseStatusException duplicateAddress() {
+        return new ResponseStatusException(HttpStatus.CONFLICT,
+            "같은 주소·호실의 매물이 이미 등록돼 있습니다. 매물 둘러보기에서 찾아 관심 매물로 찜해 주세요.");
     }
 }

@@ -17,7 +17,7 @@ const draft = {
 
 // 매물 목록 외에 함께 불러오는 회원 자료의 빈 응답. 매물이 없으면 후기 요청은 보내지 않는다.
 const emptyServer = url => ({ "/api/visits": {}, "/api/visit-checklist": { items: null },
-  "/api/comparison": { listingIds: [] } }[url] ?? []);
+  "/api/comparison": { listingIds: [] }, "/api/reviews": { reviews: [], stats: {} } }[url] ?? []);
 
 async function openAdvertisements(user = userEvent) {
   await user.click(await screen.findByRole("button", { name: "새 매물 등록" }));
@@ -40,7 +40,8 @@ test("reviewed ad opens editable listing form, preserves failed input, and saves
     if (url === "/api/advertisements") return { ok: true, json: async () => [draft] };
     if (url === "/api/listings" && options.method === "POST") {
       if (failSave) return { ok: false, status: 500 };
-      return { ok: true, status: 201, json: async () => ({ ...JSON.parse(options.body), id: "new-room", building: "new-building", createdAt: "2026-10-14" }) };
+      return { ok: true, status: 201, json: async () => ({ ...JSON.parse(options.body), id: "new-room", building: "new-building", createdAt: "2026-10-14",
+        mine: true, editable: true, favorite: true, favoriteCount: 1 }) };
     }
     return { ok: true, status: 200, json: async () => emptyServer(url) };
   });

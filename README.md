@@ -1,6 +1,6 @@
 # RoomCrossCheck
 
-커뮤니티와 일반 회원 인증을 통합한 개발 브랜치입니다. 왼쪽 계정 카드의 회원가입·로그인 화면은 [회원 인증 명세](docs/api/AUTH.md)의 API와 연결합니다. 매물·광고·방문 기록·체크리스트·비교 선택은 로그인 회원 본인만 다루며, 거주 후기·통계·신고는 서버에 저장합니다([회원 데이터·후기·신고 API](docs/api/MEMBER_DATA.md)). 구글 OAuth는 후속 작업입니다.
+커뮤니티와 일반 회원 인증을 통합한 개발 브랜치입니다. 왼쪽 계정 카드의 회원가입·로그인 화면은 [회원 인증 명세](docs/api/AUTH.md)의 API와 연결합니다. 매물과 거주 후기는 로그인한 모든 회원에게 공개되고, 하트로 찜한 매물이 메인의 관심 매물에 모입니다. 광고 원본·방문 기록·체크리스트·비교 선택은 본인만 보며, 매물 수정·삭제는 등록자와 관리자만 할 수 있습니다([회원 데이터·후기·신고 API](docs/api/MEMBER_DATA.md)). 구글 OAuth는 후속 작업입니다.
 
 원룸 광고 원본을 저장하고, Gemini 추출값을 사용자가 확인·수정한 뒤 매물로 등록하는 React·Spring Boot·MySQL 로컬 개발 프로젝트입니다.
 
@@ -97,7 +97,7 @@ npm run evaluation:check
 - [프론트 개발 위치](frontend/README.md)
 - [백엔드 현재 구현 범위](backend/README.md)
 - [API 계약](docs/api/API_HANDOFF.md)
-- [회원 데이터·후기·신고 API](docs/api/MEMBER_DATA.md): 소유권 규칙, 방문 기록·체크리스트·비교 선택, 거주 후기·통계 캐시, 신고·관리자 처리
+- [회원 데이터·후기·신고 API](docs/api/MEMBER_DATA.md): 공개 범위·관리 권한, 관심 매물(찜), 방문 기록·체크리스트·비교 선택, 거주 후기·통계 캐시, 신고·관리자 처리
 - [팀 구조·DB·소유권 통합 제안](docs/sfr003/TEAM_INTEGRATION.md)
 - [실제 Gemini·로컬 검증 기록](docs/sfr003/VALIDATION.md)
 - [20건 평가 자료 준비](docs/sfr003/EVALUATION_INPUTS.md)

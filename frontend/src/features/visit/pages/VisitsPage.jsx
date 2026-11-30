@@ -169,7 +169,9 @@ function VisitHistory({ rooms, visits, items, active, onSelect }) {
 }
 
 export default function VisitsPage({ initialRoom }) {
-  const { rooms, visits, checklist } = useRooms();
+  const { rooms: allRooms, visits, checklist } = useRooms();
+  // 방문 후보는 관심 매물·내가 등록한 매물·이미 기록한 매물이다. 상세에서 '방문 기록하기'로 온 매물도 포함한다.
+  const rooms = allRooms.filter((r) => r.favorite || r.mine || visits[r.id] || r.id === initialRoom);
   const [active, setActive] = useState(initialRoom || rooms[0]?.id);
   const [editing, setEditing] = useState(false);
   const room = rooms.find((r) => r.id === active) || rooms[0];

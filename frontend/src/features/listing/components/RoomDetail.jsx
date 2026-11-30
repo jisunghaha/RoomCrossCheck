@@ -3,7 +3,7 @@ import { audit, fixedCost, money } from "../../../shared/lib/domain.js";
 import { AuditBadge, RatingGrid, RoomScene } from "../../../shared/ui/UI.jsx";
 import OfficialLookup from "./OfficialLookup.jsx";
 export default function RoomDetail({ room: r, onEdit, onDelete, onVisit }) {
-  const { reviews } = useRooms();
+  const { reviews, toggleFavorite } = useRooms();
   const a = audit(r);
   return (
     <>
@@ -60,7 +60,8 @@ export default function RoomDetail({ room: r, onEdit, onDelete, onVisit }) {
         <p>용도: {r.official.use || "자료 없음"} · 사용승인일: {r.official.approvedOn || "자료 없음"}</p>
         <p>건물 전체: 지상 {r.official.aboveGroundFloors ?? "—"}층 / 지하 {r.official.undergroundFloors ?? "—"}층</p>
       </div>}
-      <OfficialLookup room={r} />
+      {/* 다른 회원의 매물은 결과만 보고, 공식 조회·저장은 등록자와 관리자만 한다. */}
+      {r.editable !== false && <OfficialLookup room={r} />}
       <details>
         <summary>저장한 광고 원문</summary>
         <p className="original">{r.original}</p>
@@ -68,12 +69,19 @@ export default function RoomDetail({ room: r, onEdit, onDelete, onVisit }) {
       <h3>건물별 거주 평가</h3>
       <RatingGrid reviews={reviews} building={r.building} />
       <div className="modal-actions">
-        <button className="text-button danger" onClick={onDelete}>
-          매물 삭제
+        {r.editable !== false && (
+          <button className="text-button danger" onClick={onDelete}>
+            매물 삭제
+          </button>
+        )}
+        <button className="secondary" aria-pressed={!!r.favorite} onClick={() => toggleFavorite(r.id)}>
+          {r.favorite ? "♥ 관심 매물 해제" : "♡ 관심 매물 담기"}
         </button>
-        <button className="secondary" onClick={onEdit}>
-          정보 수정
-        </button>
+        {r.editable !== false && (
+          <button className="secondary" onClick={onEdit}>
+            정보 수정
+          </button>
+        )}
         <button className="primary" onClick={onVisit}>
           방문 기록하기
         </button>
