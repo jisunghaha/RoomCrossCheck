@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useRooms } from "../../../app/state/RoomContext.jsx";
-import { audit } from "../../../shared/lib/domain.js";
+import { verdict } from "../../../shared/lib/domain.js";
 import { Icon, PageHeading } from "../../../shared/ui/UI.jsx";
 import RoomCard from "../components/RoomCard.jsx";
 /**
@@ -21,8 +21,8 @@ export default function RoomsPage({ onAdd, onDetail, navigate, scope = "favorite
             (r.name + " " + r.address).includes(query) &&
             (filter === "all" ||
               (filter === "mine" && r.mine) ||
-              (filter === "match" && audit(r).rate === 100) ||
-              (filter === "check" && audit(r).rate !== 100)),
+              (filter === "match" && verdict(r).tone === "ok") ||
+              (filter === "check" && verdict(r).tone !== "ok")),
         )
         .sort(
           sort === "rent"
@@ -31,7 +31,7 @@ export default function RoomsPage({ onAdd, onDetail, navigate, scope = "favorite
         ),
     [rooms, query, filter, sort],
   );
-  const matched = rooms.filter((r) => audit(r).rate === 100).length;
+  const matched = rooms.filter((r) => verdict(r).tone === "ok").length;
   return (
     <>
       <PageHeading

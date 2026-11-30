@@ -1,4 +1,4 @@
-import { audit, statistics } from "../lib/domain.js";
+import { audit, statistics, verdict } from "../lib/domain.js";
 export function Icon({ name }) {
   const shapes = {
     home: (
@@ -90,14 +90,14 @@ export function RoomScene({ theme }) {
     </div>
   );
 }
+/** 매물 카드의 검증 배지. 상세 화면과 같은 결론(verdict)을 짧게 보여 준다. */
 export function AuditBadge({ room }) {
-  const { count, rate } = audit(room);
+  const v = verdict(room);
+  const style = { danger: "danger", warning: "warn", weak: "muted", ok: "good", none: "muted" }[v.tone];
   return (
-    <span
-      className={`badge ${!count ? "muted" : rate === 100 ? "good" : "warn"}`}
-    >
-      {rate === 100 && <Icon name="check" />}
-      {!count ? "대조 미실시" : rate === 100 ? "비교 항목 일치" : "차이 확인 필요"}
+    <span className={`badge ${style}`}>
+      {v.tone === "ok" && <Icon name="check" />}
+      {v.badge}
     </span>
   );
 }

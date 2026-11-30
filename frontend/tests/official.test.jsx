@@ -1,7 +1,7 @@
 import { test, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import OfficialLookup from "../src/features/listing/components/OfficialLookup.jsx";
-import { audit, buildingAge, formatApprovedOn } from "../src/shared/lib/domain.js";
+import { audit, buildingAge, formatApprovedOn, safetyCheck, verdict } from "../src/shared/lib/domain.js";
 import OfficialSummary from "../src/features/listing/components/OfficialSummary.jsx";
 const mocks = vi.hoisted(() => ({ searchOfficial: vi.fn() }));
 vi.mock("../src/app/state/RoomContext.jsx", () => ({ useRooms: () => ({ dataMode: "listing-api", ...mocks }) }));
@@ -11,7 +11,10 @@ test("official audit shows address discrepancy and amount of area/floor differen
   expect(result.rate).toBe(0);
   expect(result.rows[0].match).toBe(false);
   expect(result.rows.find(r => r.label === "면적").reason).toContain("3.00㎡");
-  expect(result.rows.find(r => r.label === "층수").reason).toContain("4개 층");
+  expect(result.rows.find(r => r.label === "층수").reason).toContain("지하층");
+  expect(result.rows.find(r => r.label === "층수").severity).toBe("high");
+  expect(verdict({ address: "다른 주소", area: 23, areaType: "전용", floor: 3, official: { buildingId: "b", address: "공식 주소", addressMatch: false, scope: "호실", area: 20, areaType: "전용", floor: -1 } }))
+    .toMatchObject({ tone: "danger", title: "3개 중 3개가 광고와 달라요" });
 });
 test("a different selected unit cannot be presented as all matching", () => {
   const result = audit({ address: "서울 강남구 삼성로 212, 26동 801호", area: 84.43, areaType: "전용", floor: 8,
@@ -83,9 +86,9 @@ test("a neighborhood-commercial unit is flagged and building age is computed fro
     official: { buildingId: "b", address: "부산광역시 부산진구 대학로46번길 39", addressMatch: true, scope: "호실", ho: "301호",
       area: 20, areaType: "전용", floor: 3, unitUse: "제2종근린생활시설", unitUseDetail: "사무소", approvedOn: "20130214",
       elevators: 0, parking: 5, households: 0, structure: "철근콘크리트구조", seismicDesign: false, source: "건축물대장", date: "2026-11-30T00:00:00Z" } };
-  const use = audit(room).rows.find(r => r.label === "호실 용도");
-  expect(use).toMatchObject({ comparable: true, match: false });
-  expect(use.reason).toContain("전입신고");
+  expect(audit(room).rows.some(r => r.label === "호실 용도")).toBe(false);
+  expect(safetyCheck(room)).toMatchObject({ use: "제2종근린생활시설", warn: true });
+  expect(verdict(room)).toMatchObject({ tone: "danger", badge: "주거용 아님 주의" });
   expect(buildingAge("20130214", new Date("2026-11-30"))).toBe(13);
   expect(buildingAge("20130214", new Date("2026-02-13"))).toBe(12);
   expect(formatApprovedOn("20130214")).toBe("2013.02.14");
@@ -97,7 +100,23 @@ test("a neighborhood-commercial unit is flagged and building age is computed fro
 });
 test("a listing without a register check shows only an unverified result and no lookup", () => {
   render(<OfficialSummary room={{ address: "주소", official: null }} missingHint="정보 수정에서 확인할 수 있어요." />);
-  expect(screen.getByText("미확인")).toBeInTheDocument();
+  expect(screen.getByText("건축물대장으로 확인하지 않은 매물이에요")).toBeInTheDocument();
+  expect(screen.queryByText("비교 불가")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /건축물대장 조회/ })).not.toBeInTheDocument();
+  cleanup();
+});
+
+test("only compared items are judged and missing ad information is collected in one line", () => {
+  const room = { address: "부산진구 대학로 45번길", area: null, areaType: "미상", floor: null,
+    official: { buildingId: "b", address: "부산광역시 부산진구 대학로46번길 41", addressMatch: false, scope: "호실", ho: "302호",
+      area: 18.13, areaType: "전용", floor: 3, unitUse: "다세대주택", source: "건축물대장", date: "2026-11-30T00:00:00Z" } };
+  expect(audit(room).missing.map(m => m.label)).toEqual(["호실", "면적", "층"]);
+  expect(verdict(room)).toMatchObject({ tone: "warning", title: "주소가 대장과 달라요", subtitle: "광고 정보가 부족해 검증이 약해요." });
+  render(<OfficialSummary room={room} />);
+  expect(screen.queryByText("비교 불가")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("row")).toHaveLength(2);
+  expect(screen.getByText(/광고에 없던 정보/).closest("p")).toHaveTextContent("호실 · 면적 · 층");
+  expect(screen.getByText(/대장 기록:/)).toHaveTextContent("302호 · 전용 18.13㎡ · 3층");
+  expect(screen.getByText(/주거용 호실이에요/)).toBeInTheDocument();
   cleanup();
 });

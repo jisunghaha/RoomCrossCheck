@@ -1,7 +1,7 @@
 import { useRooms } from "../../../app/state/RoomContext.jsx";
 import {
-  audit,
   buildingStatistics,
+  verdict,
   categories,
   checkedCount,
   checklistItems,
@@ -26,12 +26,10 @@ export default function ComparePage({ navigate }) {
     ["면적 / 종류", (r) => `${r.area ?? "—"}㎡ · ${r.areaType}`],
     ["층수", (r) => `${r.floor ?? "—"}층`],
     [
-      "공식정보 일치율",
+      "건축물대장 검증",
       (r) => {
-        const a = audit(r);
-        return a.rate == null
-          ? "N/A · 비교 자료 없음"
-          : `${a.rate}% · 비교 가능 ${a.count}개 항목`;
+        const v = verdict(r);
+        return <span className={v.tone === "danger" ? "text-danger" : v.tone === "warning" ? "text-warn" : undefined}>{v.badge}</span>;
       },
     ],
     // 건축물대장 공식 정보. 확인하지 않은 매물은 '미확인'으로 표시한다.

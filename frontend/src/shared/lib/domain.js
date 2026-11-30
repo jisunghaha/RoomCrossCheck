@@ -95,7 +95,9 @@ export function audit(r) {
         : r.areaType !== o.areaType || r.areaType === "미상" ? "면적 종류가 다르거나 미상이어서 비교할 수 없습니다."
         : o.scope !== "호실" ? "건물 전체 면적은 호실 면적과 비교할 수 없습니다."
         : Math.abs(r.area - o.area) <= 0.5 ? "동일 호실·전용 기준 허용오차 0.5㎡ 이내입니다."
-        : `등록 면적이 공식 면적보다 ${r.area > o.area ? "넓습니다" : "좁습니다"} · 차이 ${Math.abs(r.area - o.area).toFixed(2)}㎡ (허용오차 0.5㎡).`,
+        : `광고가 ${Math.abs(r.area - o.area).toFixed(2)}㎡(${Math.round((Math.abs(r.area - o.area) / o.area) * 100)}%) ${r.area > o.area ? "더 넓게" : "더 좁게"} 적혀 있어요.`,
+      // 공식 면적보다 10% 넘게 다르면 허위 의심, 그보다 작으면 확인 필요로 본다.
+      severity: o.area ? (Math.abs(r.area - o.area) / o.area >= 0.1 ? "high" : "medium") : "medium",
     },
     {
       label: "층수",
@@ -104,14 +106,19 @@ export function audit(r) {
       comparable: r.floor != null && o.floor != null && o.scope === "호실",
       match: r.floor === o.floor,
       reason: r.floor == null || o.floor == null || o.scope !== "호실" ? "같은 호실의 공식 층수 자료가 있어야 비교할 수 있습니다."
-        : r.floor === o.floor ? "같은 호실의 층수가 일치합니다." : `등록 ${r.floor}층 / 공식 ${o.floor}층 · ${Math.abs(r.floor - o.floor)}개 층 차이입니다.`,
+        : r.floor === o.floor ? "같은 호실의 층수가 일치합니다."
+        : o.floor < 0 && r.floor > 0 ? "대장상 지하층이에요. 반지하·지하 여부를 꼭 확인하세요."
+        : `광고 ${r.floor}층 / 대장 ${o.floor}층 · ${Math.abs(r.floor - o.floor)}개 층 차이예요.`,
+      // 지하를 지상으로 광고했거나 2개 층 이상 다르면 허위 의심으로 본다.
+      severity: r.floor != null && o.floor != null && ((o.floor < 0 && r.floor > 0) || Math.abs(r.floor - o.floor) >= 2) ? "high" : "medium",
     },
   ];
   if (o.buildingId) rows.unshift({
     label: "주소", ad: r.address, official: o.address || o.jibunAddress || "자료 없음",
     comparable: Boolean(o.address || o.jibunAddress), match: o.addressMatch === true,
     reason: o.addressMatch ? "등록 주소가 선택한 공식 도로명 또는 지번주소와 일치합니다. 동·호실은 선택한 대상을 별도로 확인하세요."
-      : "등록 주소와 선택한 공식 주소가 다릅니다. 주소 오기·표기 방식 차이 또는 다른 건물 선택 여부를 확인해 주세요.",
+      : "광고 주소와 대장 주소가 달라요. 주소 오기인지 다른 건물인지 확인하세요.",
+    severity: "medium",
   });
   if (o.buildingId && o.scope === "호실") {
     const ho = r.address.match(/(?:^|\s|,)([0-9A-Za-z-]+)호(?:\s|$)/)?.[1];
@@ -124,22 +131,21 @@ export function audit(r) {
       comparable: Boolean(ho && o.ho), match: same,
       reason: !ho ? "등록 주소에 호실이 없어 선택한 공식 호실과의 동일 여부는 확인할 수 없습니다."
         : same ? "등록 주소의 동·호실과 선택한 공식 호실이 일치합니다."
-        : "등록 주소의 동·호실과 선택한 공식 호실이 다릅니다. 조회 대상을 다시 확인해 주세요.",
+        : "광고의 동·호실과 대장의 호실이 달라요. 광고한 방이 실제 그 호실인지 확인하세요.",
+      severity: "high",
     });
   }
-  // 호실 용도는 광고와 비교하는 값이 아니라 주거용으로 쓸 수 있는지 확인하는 항목이다.
-  if (o.scope === "호실" && o.unitUse) {
-    const warn = isNonResidentialUse(o.unitUse);
-    rows.push({
-      label: "호실 용도", ad: "주거용(원룸) 광고", official: o.unitUseDetail ? `${o.unitUse} · ${o.unitUseDetail}` : o.unitUse,
-      comparable: true, match: !warn,
-      reason: warn ? "대장상 근린생활시설이라 주거용이 아닐 수 있어요. 전입신고·전세보증보험·확정일자 가능 여부를 꼭 확인하세요."
-        : "대장상 주거로 쓸 수 있는 용도입니다.",
-    });
+  // 광고(등록 정보)에 없어 비교하지 못했지만 대장에는 있는 값. 판정하지 않고 참고로만 보여 준다.
+  const missing = [];
+  if (o.buildingId && o.scope === "호실" && o.ho && !/[0-9A-Za-z-]+호(?:\s|$)/.test(r.address || "")) {
+    missing.push({ label: "호실", official: [o.dong ? `${o.dong}동` : "", o.ho].filter(Boolean).join(" ") });
   }
+  if (r.area == null && o.area != null) missing.push({ label: "면적", official: `전용 ${o.area}㎡` });
+  if (r.floor == null && o.floor != null) missing.push({ label: "층", official: o.floor < 0 ? `지하 ${-o.floor}층` : `${o.floor}층` });
   let count = rows.filter((x) => x.comparable).length;
   return {
     rows,
+    missing,
     count,
     rate: count
       ? Math.round(
@@ -148,6 +154,40 @@ export function audit(r) {
       : null,
   };
 }
+/**
+ * 호실 용도로 주거용 임대가 가능한 방인지 본다. 광고 대조와 별개의 안전 확인이다.
+ * @return {?{use: string, detail: ?string, warn: boolean}} 호실 용도 자료가 없으면 null
+ */
+export function safetyCheck(r) {
+  const o = r.official;
+  if (!o?.buildingId || o.scope !== "호실" || !o.unitUse) return null;
+  return { use: o.unitUse, detail: o.unitUseDetail || null, warn: isNonResidentialUse(o.unitUse) };
+}
+
+/** 마지막 글자 받침에 따라 '이' 또는 '가'를 붙인다. 예: 면적이, 주소가 */
+const withSubject = (word) => {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return word + (code >= 0 && code <= 11171 && code % 28 ? "이" : "가");
+};
+/**
+ * 광고 대조와 안전 확인을 하나의 결론으로 묶는다. 카드 배지·상세 제목·비교표가 같은 결론을 쓴다.
+ * tone: danger(허위 의심) · warning(확인 필요) · weak(비교 정보 부족) · ok(공식 확인) · none(미확인)
+ */
+export function verdict(r) {
+  const a = audit(r);
+  const safety = safetyCheck(r);
+  const compared = a.rows.filter((x) => x.comparable);
+  // 브라우저 시연 매물처럼 건물 ID 없이 비교 가능한 가상 기록이 있으면 그 항목으로 판정한다.
+  if (!r.official || (!r.official.buildingId && !compared.length)) return { tone: "none", badge: "대장 미확인", title: "건축물대장으로 확인하지 않은 매물이에요", subtitle: "광고 값만 있고 공식 기록과 비교되지 않았어요." };
+  const differ = compared.filter((x) => !x.match);
+  const high = differ.filter((x) => x.severity === "high");
+  if (high.length) return { tone: "danger", badge: `허위 의심 ${differ.length}`, title: `${compared.length}개 중 ${differ.length}개가 광고와 달라요`, subtitle: "허위 의심 · 계약 전에 꼭 확인하세요." };
+  if (safety?.warn) return { tone: "danger", badge: "주거용 아님 주의", title: "주거용이 아닐 수 있는 방이에요", subtitle: `대장상 호실 용도가 '${safety.use}'예요.` };
+  if (differ.length) return { tone: "warning", badge: `확인 필요 ${differ.length}`, title: differ.length === 1 ? `${withSubject(differ[0].label)} 대장과 달라요` : `${compared.length}개 중 ${differ.length}개가 대장과 달라요`, subtitle: compared.length < 2 ? "광고 정보가 부족해 검증이 약해요." : "표기 차이인지 다른 방인지 확인하세요." };
+  if (compared.length < 2) return { tone: "weak", badge: "검증 정보 부족", title: "광고 정보가 부족해 검증이 약해요", subtitle: `비교한 항목이 ${compared.length}개뿐이에요.` };
+  return { tone: "ok", badge: "공식 확인", title: "광고와 공식 기록이 일치해요", subtitle: `비교한 ${compared.length}개 항목이 모두 같아요.` };
+}
+
 export function statistics(reviews, building) {
   let rs = reviews.filter((x) => x.building === building);
   return {

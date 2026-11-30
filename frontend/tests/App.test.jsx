@@ -62,8 +62,9 @@ test("comparison requires two listings and displays separate actual match counts
   await user.click(screen.getByRole("button", { name: "비교하기" }));
   expect(await screen.findByRole("table")).toBeInTheDocument();
   expect(screen.getByText("47만")).toBeInTheDocument();
-  expect(screen.getByText("100% · 비교 가능 2개 항목")).toBeInTheDocument();
-  expect(screen.getByText("50% · 비교 가능 2개 항목")).toBeInTheDocument();
+  const table = within(screen.getByRole("table"));
+  expect(table.getAllByText("공식 확인").length).toBeGreaterThan(0);
+  expect(table.getAllByText("허위 의심 1").length).toBeGreaterThan(0);
 });
 test("review creates updated aggregate; deletion restores existing samples", async () => {
   const { user } = setup();
