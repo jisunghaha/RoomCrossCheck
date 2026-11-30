@@ -18,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * SFR-009 방문 체크리스트 구성과 SFR-011 비교 대상 선택을 회원별로 저장하는 API.
- * <p>다른 기기·브라우저에서도 같은 구성을 쓰도록 서버에 보관한다. 비교 선택은 본인 매물만 허용한다.
+ * <p>다른 기기·브라우저에서도 같은 구성을 쓰도록 서버에 보관한다. 비교 선택은 공개된 매물이면 누구 것이든 고를 수 있다.
  */
 @RestController
 public class PreferenceController {
@@ -59,19 +59,19 @@ public class PreferenceController {
         Long ownerId = member.requireId();
         var saved = preferences.findById(ownerId).map(value -> value.comparisonListingIds).orElse(null);
         if (saved == null || saved.isEmpty()) return new ComparisonResponse(List.of());
-        Set<String> owned = listings.findAllByIdInAndOwnerId(saved, ownerId).stream()
+        Set<String> existing = listings.findAllById(saved).stream()
             .map(listing -> listing.id).collect(Collectors.toSet());
-        return new ComparisonResponse(saved.stream().filter(owned::contains).toList());
+        return new ComparisonResponse(saved.stream().filter(existing::contains).toList());
     }
 
-    /** 비교 대상 매물 선택을 저장한다. 중복 또는 본인 매물이 아닌 ID가 있으면 400이다. */
+    /** 비교 대상 매물 선택을 저장한다. 중복이거나 없는 매물 ID가 있으면 400이다. */
     @PutMapping("/api/comparison")
     @Transactional
     public ComparisonResponse saveComparison(@Valid @RequestBody ComparisonRequest request) {
-        Long ownerId = member.requireId();
+        member.requireId();
         List<String> ids = request.listingIds();
         if (new HashSet<>(ids).size() != ids.size()
-                || (!ids.isEmpty() && listings.findAllByIdInAndOwnerId(ids, ownerId).size() != ids.size())) {
+                || (!ids.isEmpty() && listings.findAllById(ids).size() != ids.size())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "비교할 매물을 다시 선택해 주세요.");
         }
         MemberPreference preference = load();

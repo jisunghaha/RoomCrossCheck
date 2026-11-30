@@ -17,7 +17,7 @@ const draft = {
 
 // 매물 목록 외에 함께 불러오는 회원 자료의 빈 응답. 매물이 없으면 후기 요청은 보내지 않는다.
 const emptyServer = url => ({ "/api/visits": {}, "/api/visit-checklist": { items: null },
-  "/api/comparison": { listingIds: [] } }[url] ?? []);
+  "/api/comparison": { listingIds: [] }, "/api/reviews": { reviews: [], stats: {} } }[url] ?? []);
 
 async function openAdvertisements(user = userEvent) {
   await user.click(await screen.findByRole("button", { name: "새 매물 등록" }));
@@ -40,7 +40,8 @@ test("reviewed ad opens editable listing form, preserves failed input, and saves
     if (url === "/api/advertisements") return { ok: true, json: async () => [draft] };
     if (url === "/api/listings" && options.method === "POST") {
       if (failSave) return { ok: false, status: 500 };
-      return { ok: true, status: 201, json: async () => ({ ...JSON.parse(options.body), id: "new-room", building: "new-building", createdAt: "2026-10-14" }) };
+      return { ok: true, status: 201, json: async () => ({ ...JSON.parse(options.body), id: "new-room", building: "new-building", createdAt: "2026-10-14",
+        mine: true, editable: true, favorite: true, favoriteCount: 1 }) };
     }
     return { ok: true, status: 200, json: async () => emptyServer(url) };
   });
@@ -64,14 +65,16 @@ test("reviewed ad opens editable listing form, preserves failed input, and saves
   await user.type(dialog.getByLabelText("주소 / 건물명 *"), "가상 주소");
   await user.clear(dialog.getByLabelText("면적 (㎡)"));
   await user.type(dialog.getByLabelText("면적 (㎡)"), "21");
-  await user.click(dialog.getByRole("button", { name: "최종 확인으로 이동" }));
+  await user.click(dialog.getByRole("button", { name: "건물 확인으로 이동" }));
+  await user.click(screen.getByRole("button", { name: /확인 없이 다음으로|확인 건너뛰기/ }));
   expect(requests.filter(([, o]) => o.method === "POST")).toHaveLength(0);
   await user.click(dialog.getByRole("button", { name: "확정 저장" }));
   expect(await screen.findByText(/서버 요청에 실패했어요. \(500\)/)).toBeInTheDocument();
   await user.click(dialog.getByRole("button", { name: "내용 수정" }));
   expect(dialog.getByLabelText("면적 (㎡)")).toHaveValue(21);
   failSave = false;
-  await user.click(dialog.getByRole("button", { name: "최종 확인으로 이동" }));
+  await user.click(dialog.getByRole("button", { name: "건물 확인으로 이동" }));
+  await user.click(screen.getByRole("button", { name: /확인 없이 다음으로|확인 건너뛰기/ }));
   await user.click(dialog.getByRole("button", { name: "확정 저장" }));
   expect(await screen.findByRole("button", { name: "가상 확인 매물" })).toBeInTheDocument();
   const payload = JSON.parse(requests.filter(([, o]) => o.method === "POST").at(-1)[1].body);

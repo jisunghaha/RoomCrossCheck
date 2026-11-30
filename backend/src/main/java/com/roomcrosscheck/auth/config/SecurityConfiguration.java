@@ -55,7 +55,7 @@ public class SecurityConfiguration {
                 .requestMatchers("/api/auth/me", "/api/auth/logout", "/api/auth/password", "/api/auth/withdraw",
                     "/api/community/**",
                     "/api/listings", "/api/listings/**", "/api/advertisements", "/api/advertisements/**",
-                    "/api/visits", "/api/visit-checklist", "/api/comparison",
+                    "/api/visits", "/api/visit-checklist", "/api/comparison", "/api/official/search",
                     "/api/reviews", "/api/reviews/**", "/api/reports").authenticated()
                 .anyRequest().denyAll())
             .sessionManagement(session -> session.sessionFixation(fixation -> fixation.changeSessionId()))

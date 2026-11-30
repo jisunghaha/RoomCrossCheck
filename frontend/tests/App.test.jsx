@@ -22,7 +22,8 @@ test("React registration, editing and reload preserve null and zero", async () =
   let dialog = within(screen.getByRole("main"));
   await user.type(dialog.getByLabelText("매물 이름 *"), "리액트 검증 매물");
   await user.type(dialog.getByLabelText("월세 (만원)"), "40");
-  await user.click(dialog.getByRole("button", { name: "최종 확인으로 이동" }));
+  await user.click(dialog.getByRole("button", { name: "건물 확인으로 이동" }));
+  await user.click(screen.getByRole("button", { name: /확인 없이 다음으로|확인 건너뛰기/ }));
   await user.click(dialog.getByRole("button", { name: "확정 저장" }));
   await user.click(screen.getByRole("button", { name: "리액트 검증 매물" }));
   dialog = within(screen.getByRole("dialog"));
@@ -30,7 +31,8 @@ test("React registration, editing and reload preserve null and zero", async () =
   await user.click(dialog.getByRole("button", { name: "정보 수정" }));
   dialog = within(screen.getByRole("dialog"));
   await user.type(dialog.getByLabelText("고정 관리비 (만원)"), "0");
-  await user.click(dialog.getByRole("button", { name: "변경 저장" }));
+  await user.click(dialog.getByRole("button", { name: "건물 확인으로 이동" }));
+  await user.click(screen.getByRole("button", { name: /확인 없이 다음으로/ }));
   await waitFor(() =>
     expect(
       JSON.parse(localStorage.getItem(STORAGE_KEY)).rooms.find(
@@ -60,8 +62,9 @@ test("comparison requires two listings and displays separate actual match counts
   await user.click(screen.getByRole("button", { name: "비교하기" }));
   expect(await screen.findByRole("table")).toBeInTheDocument();
   expect(screen.getByText("47만")).toBeInTheDocument();
-  expect(screen.getByText("100% · 비교 가능 2개 항목")).toBeInTheDocument();
-  expect(screen.getByText("50% · 비교 가능 2개 항목")).toBeInTheDocument();
+  const table = within(screen.getByRole("table"));
+  expect(table.getAllByText("공식 확인").length).toBeGreaterThan(0);
+  expect(table.getAllByText("허위 의심 1").length).toBeGreaterThan(0);
 });
 test("review creates updated aggregate; deletion restores existing samples", async () => {
   const { user } = setup();

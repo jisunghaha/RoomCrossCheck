@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useRooms } from "../../../app/state/RoomContext.jsx";
-import { audit, checkedCount, checklistItems, defaultChecklist } from "../../../shared/lib/domain.js";
+import { verdict, checkedCount, checklistItems, defaultChecklist } from "../../../shared/lib/domain.js";
 import { Field, Icon, PageHeading } from "../../../shared/ui/UI.jsx";
 import { randomId } from "../../../shared/lib/id.js";
 
@@ -79,7 +79,7 @@ function VisitEditor({ room, items }) {
   return (
     <>
       <div className="notice">
-        {audit(room).rate === 100
+        {verdict(room).tone === "ok"
           ? "공식정보가 일치해도 방음·수압·관리 상태는 직접 확인하세요."
           : "확인 질문: 면적·층수의 공식 기록과 관리비 포함 항목을 담당자에게 확인하세요."}
       </div>
@@ -169,7 +169,9 @@ function VisitHistory({ rooms, visits, items, active, onSelect }) {
 }
 
 export default function VisitsPage({ initialRoom }) {
-  const { rooms, visits, checklist } = useRooms();
+  const { rooms: allRooms, visits, checklist } = useRooms();
+  // 방문 후보는 관심 매물·내가 등록한 매물·이미 기록한 매물이다. 상세에서 '방문 기록하기'로 온 매물도 포함한다.
+  const rooms = allRooms.filter((r) => r.favorite || r.mine || visits[r.id] || r.id === initialRoom);
   const [active, setActive] = useState(initialRoom || rooms[0]?.id);
   const [editing, setEditing] = useState(false);
   const room = rooms.find((r) => r.id === active) || rooms[0];

@@ -1,6 +1,6 @@
 package com.roomcrosscheck.visit.dto;
 
-import com.roomcrosscheck.visit.domain.VisitRecord;
+import com.roomcrosscheck.visit.domain.ListingVisit;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -27,7 +27,7 @@ public final class VisitDto {
 
     /** 저장된 방문 기록. 회원 번호는 포함하지 않는다. */
     public record VisitResponse(Map<String, Boolean> checks, String note, LocalDate visitedOn, Instant updatedAt) {
-        public static VisitResponse from(VisitRecord record) {
+        public static VisitResponse from(ListingVisit record) {
             return new VisitResponse(record.checks, record.note == null ? "" : record.note, record.visitedOn,
                 record.updatedAt);
         }

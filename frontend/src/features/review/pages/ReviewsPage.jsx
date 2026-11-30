@@ -1,10 +1,19 @@
+import { useState } from "react";
 import { useRooms } from "../../../app/state/RoomContext.jsx";
 import { buildingStatistics } from "../../../shared/lib/domain.js";
 import { Icon, PageHeading, RatingGrid } from "../../../shared/ui/UI.jsx";
 import ReportButton from "../../report/ReportButton.jsx";
 export default function ReviewsPage({ onAdd }) {
   const { rooms, reviews, reviewStats, deleteReview, setDemoReviews, dataMode, saving, loading } = useRooms();
-  const buildings = [...new Map(rooms.map((r) => [r.building, r])).values()];
+  // 기본은 내가 찜한 매물의 건물 후기, '전체 후기'는 후기가 있는 모든 건물이다. 후기는 모두 공개다.
+  const [scope, setScope] = useState("favorites");
+  const unique = (items) => [...new Map(items.map((item) => [item.building, item])).values()];
+  const favoriteBuildings = unique(rooms.filter((r) => r.favorite).map((r) => ({ building: r.building, address: r.address })));
+  const reviewedBuildings = unique([
+    ...rooms.map((r) => ({ building: r.building, address: r.address })),
+    ...reviews.map((v) => ({ building: v.building, address: v.buildingLabel || "주소 미상 건물" })),
+  ]).filter((b) => reviews.some((v) => v.building === b.building));
+  const buildings = scope === "all" ? reviewedBuildings : favoriteBuildings;
   // 서버 후기는 mine으로 본인 여부를 받고, 브라우저 저장 후기는 시연 후기가 아니면 본인 후기다.
   const mine = (review) => review.mine ?? !review.demo;
   return (
@@ -20,8 +29,16 @@ export default function ReviewsPage({ onAdd }) {
         </button>
       </PageHeading>
       <div className="notice">
-        모든 후기는 건물 기준의 경험이며 같은 건물을 저장한 다른 회원에게도 공개됩니다.
+        모든 후기는 건물 기준의 경험이며 모든 회원에게 공개됩니다.
         거주 사실은 인증하지 않으며, 시연 후기는 이 브라우저에만 표시되는 가상 후기입니다.
+      </div>
+      <div className="review-scope tabs" role="group" aria-label="후기 범위">
+        <button className={scope === "favorites" ? "selected" : ""} aria-pressed={scope === "favorites"} onClick={() => setScope("favorites")}>
+          관심 매물 건물 <span>{favoriteBuildings.length}</span>
+        </button>
+        <button className={scope === "all" ? "selected" : ""} aria-pressed={scope === "all"} onClick={() => setScope("all")}>
+          전체 후기 <span>{reviewedBuildings.length}</span>
+        </button>
       </div>
       {dataMode !== "api" && (
         <div className="modal-actions">
@@ -83,7 +100,7 @@ export default function ReviewsPage({ onAdd }) {
         ))}
       </div>
       {!buildings.length && (
-        <div className="empty">먼저 매물을 등록해 주세요.</div>
+        <div className="empty">{scope === "all" ? "아직 등록된 거주 후기가 없어요." : "관심 매물을 찜하면 그 건물의 후기가 여기에 모여요."}</div>
       )}
     </>
   );

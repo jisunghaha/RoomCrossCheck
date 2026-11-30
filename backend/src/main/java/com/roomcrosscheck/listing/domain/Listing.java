@@ -70,13 +70,37 @@ public class Listing {
         update(r);
     }
 
-    /** 입력값을 반영하고, 주소가 바뀌었을 수 있으므로 공식 기록을 해제한 뒤 건물 키를 다시 계산한다. */
+    /** 입력값을 반영하고 주소 키와 건물 키를 다시 계산한다. 공식 기록은 {@link #edit}가 다룬다. */
     public void update(ListingRequest r) {
-        official = null;
         name = r.name().trim(); address = r.address().trim();
         deposit = r.deposit(); rent = r.rent(); fee = r.fee();
         area = r.area(); areaType = r.areaType(); floor = r.floor(); original = r.original();
         addressKey = BuildingKey.ofFullAddress(address);
+        refreshBuilding();
+    }
+
+    /**
+     * 등록·수정 중에 확인한 건축물대장 기록을 붙이고 건물 키를 다시 정한다.
+     *
+     * @param record 서버가 조회 결과로 만든 공식 기록, 확인을 건너뛰면 null
+     */
+    public void attachOfficial(OfficialRecord record) {
+        official = record;
+        refreshBuilding();
+    }
+
+    /**
+     * 매물을 수정한다. 새로 확인한 공식 기록이 있으면 바꾸고, 없으면 주소(동·호 포함)가 그대로일 때만 기존 기록을 유지한다.
+     * 주소가 바뀌었는데 다시 확인하지 않으면 다른 건물의 기록일 수 있으므로 해제한다.
+     *
+     * @param r 검증된 입력값
+     * @param selected 이번 수정에서 새로 확인한 공식 기록, 없으면 null
+     */
+    public void edit(ListingRequest r, OfficialRecord selected) {
+        String before = addressKey;
+        update(r);
+        if (selected != null) official = selected;
+        else if (!java.util.Objects.equals(before, addressKey)) official = null;
         refreshBuilding();
     }
 

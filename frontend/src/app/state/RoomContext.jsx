@@ -114,6 +114,22 @@ export function RoomProvider({ children, repository: suppliedRepository }) {
       ...s, reviews: s.reviews.filter(r => r.id !== id || r.demo), reviewStats: mergeStats(s, result?.stats),
     }), "후기를 삭제했어요.");
   }
+  /** 찜은 화면에 바로 반영하고 서버에 저장한다. 실패하면 되돌리고 안내한다. */
+  async function toggleFavorite(id) {
+    const before = state.rooms.find(r => r.id === id);
+    if (!before || !repository.saveFavorite) return;
+    const on = !before.favorite;
+    const patch = room => ({ ...room, favorite: on, favoriteCount: Math.max(0, (room.favoriteCount || 0) + (on ? 1 : -1)) });
+    setState(s => ({ ...s, rooms: s.rooms.map(r => r.id === id ? patch(r) : r) }));
+    try {
+      const saved = await repository.saveFavorite(id, on);
+      if (saved) setState(s => ({ ...s, rooms: s.rooms.map(r => r.id === id ? { ...r, ...saved } : r) }));
+      notify(on ? "관심 매물에 담았어요." : "관심 매물에서 뺐어요.");
+    } catch (error) {
+      setState(s => ({ ...s, rooms: s.rooms.map(r => r.id === id ? before : r) }));
+      notify(error.message || "관심 매물을 저장하지 못했어요.");
+    }
+  }
   function saveVisit(id, visit) {
     return persist("saveVisit", [id, visit], (s, saved) => ({
       ...s, visits: { ...s.visits, [id]: saved },
@@ -135,8 +151,8 @@ export function RoomProvider({ children, repository: suppliedRepository }) {
         toast,
         notify,
         saveRoom,
-        searchOfficial: (id, query) => repository.searchOfficial(id, query),
-        saveOfficial: (id, selection) => persist("saveOfficial", [id, selection], (s, room) => ({ ...s, rooms: s.rooms.map(r => r.id === id ? room : r) }), "공식 정보를 저장하고 등록 정보와 비교했어요."),
+        searchOfficial: query => repository.searchOfficial(query),
+        toggleFavorite,
         deleteRoom,
         toggleSelected,
         clearSelected,

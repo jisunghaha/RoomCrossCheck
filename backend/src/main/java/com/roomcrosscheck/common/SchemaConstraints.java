@@ -17,12 +17,14 @@ import org.springframework.stereotype.Component;
  * MySQL에 외래키·고유 제약과 탈퇴용 NULL 허용 컬럼을 적용한다(SIR-001).
  * <p>JPA {@code ddl-auto=update}는 이미 있는 테이블에 새 제약을 확실히 추가하거나 NULL 여부를 바꾸지
  * 않으므로, 서버가 시작할 때 information_schema를 확인해 빠진 제약만 추가한다. 여러 번 실행해도 결과가 같다.
- * <p>탈퇴 규칙은 DB가 강제한다. 개인 자료(매물·광고·방문 기록·설정·좋아요·재설정 코드)는
+ * <p>탈퇴 규칙은 DB가 강제한다. 개인 자료(매물·광고·방문 기록·찜·설정·좋아요·재설정 코드)는
  * {@code ON DELETE CASCADE}로 함께 지우고, 공개 자료(게시글·댓글·후기·신고 기록)는
  * {@code ON DELETE SET NULL}로 작성자만 비운다.
  * <p>기존 자료가 제약을 어기면 그 제약은 건너뛰고 경고만 남겨 서버 시작을 막지 않는다.
  * 존재하지 않는 회원·매물을 가리키는 고아 값은 NULL 허용 컬럼이면 NULL로, 아니면 행을 삭제한 뒤 적용한다.
  * MySQL이 아닌 DB(테스트용 대역 등)에서는 아무것도 하지 않는다.
+ * <p>매물 전체 공개 전환: 예전 회원별 방문 기록(visit_records)을 회원·매물별 기록(listing_visits)으로 옮기고,
+ * 같은 주소 중복 기준을 회원별에서 전체로 바꾼다. 전환 시점에 각 회원의 기존 매물은 그 회원의 관심 매물로 넣는다.
  */
 @Component
 @Order(0)
@@ -57,13 +59,20 @@ public class SchemaConstraints implements ApplicationRunner {
         new ForeignKey("fk_reports_handler", "reports", "handler_id", "users", "SET NULL"),
         new ForeignKey("fk_community_posts_author", "community_posts", "author_id", "users", "SET NULL"),
         new ForeignKey("fk_community_comments_author", "community_comments", "author_id", "users", "SET NULL"),
-        new ForeignKey("fk_community_post_likes_user", "community_post_likes", "user_id", "users", "CASCADE"));
+        new ForeignKey("fk_community_post_likes_user", "community_post_likes", "user_id", "users", "CASCADE"),
+        new ForeignKey("fk_listing_favorites_listing", "listing_favorites", "listing_id", "listings", "CASCADE"),
+        new ForeignKey("fk_listing_favorites_user", "listing_favorites", "user_id", "users", "CASCADE"),
+        new ForeignKey("fk_listing_visits_listing", "listing_visits", "listing_id", "listings", "CASCADE"),
+        new ForeignKey("fk_listing_visits_owner", "listing_visits", "owner_id", "users", "CASCADE"));
 
     static final List<Unique> UNIQUES = List.of(
         // 한 광고로는 매물을 하나만 만든다. 직접 입력 매물(NULL)은 여러 개여도 된다.
         new Unique("uk_listings_advertisement", "listings", List.of("advertisement_id")),
-        // 같은 회원은 같은 주소(동·호 포함)의 매물을 하나만 저장한다.
-        new Unique("uk_listings_owner_address", "listings", List.of("owner_id", "address_key")),
+        // 같은 주소(동·호 포함)의 매물은 전체에서 하나만 저장한다.
+        new Unique("uk_listings_address", "listings", List.of("address_key")),
+        // 한 회원은 같은 매물을 한 번만 찜하고, 매물마다 방문 기록을 하나만 남긴다.
+        new Unique("uk_listing_favorites_listing_user", "listing_favorites", List.of("listing_id", "user_id")),
+        new Unique("uk_listing_visits_listing_owner", "listing_visits", List.of("listing_id", "owner_id")),
         // 같은 회원은 건물마다 후기를 하나만 쓴다. 탈퇴로 작성자가 NULL이 된 후기는 제외된다.
         new Unique("uk_building_reviews_author_building", "building_reviews", List.of("author_id", "building_key")));
 
@@ -81,9 +90,56 @@ public class SchemaConstraints implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         if (!mysql()) return;
         backfillAddressKeys();
+        migrateToPublicListings();
         for (String[] column : NULLABLE) allowNull(column[0], column[1]);
         for (ForeignKey key : FOREIGN_KEYS) apply(key);
         for (Unique unique : UNIQUES) apply(unique);
+        // 전체 기준 주소 제약이 적용된 뒤에만 예전 회원별 주소 제약을 지운다.
+        if (indexExists("listings", "uk_listings_address")) dropIndex("listings", "uk_listings_owner_address");
+    }
+
+    /**
+     * 회원별 비공개 매물 구조에서 전체 공개 구조로 옮긴다. 여러 번 실행해도 같은 행을 두 번 넣지 않는다.
+     * 예전 방문 기록은 그대로 두고 새 테이블로 복사한다. 등록자 찜 채우기는 schema_migrations에 기록해 한 번만 한다.
+     * (그렇지 않으면 회원이 직접 해제한 찜이 서버 재시작 때 다시 생긴다.)
+     */
+    void migrateToPublicListings() {
+        try {
+            jdbc.execute("CREATE TABLE IF NOT EXISTS schema_migrations (name VARCHAR(100) NOT NULL PRIMARY KEY,"
+                + " applied_at DATETIME(6) NOT NULL)");
+            if (tableExists("visit_records") && tableExists("listing_visits")) {
+                int copied = jdbc.update("INSERT INTO listing_visits (id, listing_id, owner_id, checks, note, visited_on, updated_at, version)"
+                    + " SELECT UUID(), v.listing_id, v.owner_id, v.checks, v.note, v.visited_on, v.updated_at, 0 FROM visit_records v"
+                    + " WHERE NOT EXISTS (SELECT 1 FROM listing_visits l WHERE l.listing_id = v.listing_id AND l.owner_id = v.owner_id)");
+                if (copied > 0) log.info("예전 방문 기록 {}건을 회원별 방문 기록으로 옮겼습니다.", copied);
+            }
+            Integer done = jdbc.queryForObject("SELECT COUNT(*) FROM schema_migrations WHERE name = 'public_listings_favorites'", Integer.class);
+            if (tableExists("listing_favorites") && (done == null || done == 0)) {
+                int added = jdbc.update("INSERT INTO listing_favorites (id, listing_id, user_id, created_at)"
+                    + " SELECT UUID(), l.id, l.owner_id, NOW(6) FROM listings l WHERE l.owner_id IS NOT NULL"
+                    + " AND NOT EXISTS (SELECT 1 FROM listing_favorites f WHERE f.listing_id = l.id AND f.user_id = l.owner_id)");
+                if (added > 0) log.info("기존 매물 {}건을 등록한 회원의 관심 매물로 넣었습니다.", added);
+                jdbc.update("INSERT INTO schema_migrations (name, applied_at) VALUES ('public_listings_favorites', NOW(6))");
+            }
+        } catch (Exception error) {
+            log.warn("매물 전체 공개 전환 중 일부 작업을 건너뜁니다: {}", error.getMessage());
+        }
+    }
+
+    private boolean indexExists(String table, String index) {
+        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.STATISTICS"
+            + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?", Integer.class, table, index);
+        return count != null && count > 0;
+    }
+
+    private void dropIndex(String table, String index) {
+        if (!indexExists(table, index)) return;
+        try {
+            jdbc.execute("ALTER TABLE `" + table + "` DROP INDEX `" + index + "`");
+            log.info("더 이상 쓰지 않는 제약 {}를 지웠습니다.", index);
+        } catch (Exception error) {
+            log.warn("제약 {} 삭제 실패: {}", index, error.getMessage());
+        }
     }
 
     private boolean mysql() {

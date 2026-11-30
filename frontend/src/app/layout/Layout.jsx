@@ -3,6 +3,7 @@ import { Icon } from "../../shared/ui/UI.jsx";
 import AuthPanel from "../../features/auth/AuthPanel.jsx";
 export const navigation = [
   ["rooms", "home", "관심 매물"],
+  ["explore", "search", "매물 둘러보기"],
   ["compare", "compare", "매물 비교"],
   ["reviews", "review", "거주 후기"],
   ["visits", "book", "방문 체크리스트"],
@@ -35,6 +36,9 @@ export default function Layout({ page, member, onGuide, onSessionChange, childre
               <Icon name={icon} />
               {title}
               {p === "rooms" && (
+                <span className="nav-count">{rooms.filter((r) => r.favorite).length}</span>
+              )}
+              {p === "explore" && (
                 <span className="nav-count">{rooms.length}</span>
               )}
             </a>

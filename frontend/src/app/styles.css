@@ -1829,3 +1829,64 @@ summary {
 .official-choice small { color: #65746b; }
 .official-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 .official-facts { border-left: 3px solid #8baa92; padding-left: 16px; font-size: 14px; overflow-wrap: anywhere; }
+
+/* 관심 매물(찜) 하트 버튼. 카드 이미지 위 오른쪽에 두고 찜 수를 함께 보여 준다. */
+.favorite-toggle { position: absolute; bottom: 12px; right: 12px; z-index: 6; display: inline-flex; gap: 4px; align-items: center;
+  border: 0; border-radius: 999px; padding: 6px 10px; background: #ffffffe6; color: #8a5a4a; font-size: 15px; line-height: 1; cursor: pointer; }
+.favorite-toggle span { font-size: 12px; }
+.favorite-toggle.on { color: #c2410c; }
+.review-scope { display: flex; gap: 6px; margin: 0 0 16px; }
+.review-scope .selected { background: var(--green, #3b6b4f); color: #fff; }
+
+/* 건축물대장 대조 결과: 공식 정보는 2열 표로, 근생 경고는 눈에 띄게 보여 준다. */
+.official-summary h3 .badge { margin-left: 4px; }
+.official-facts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 20px; margin: 16px 0 0; padding: 14px 16px; border-radius: 12px; background: #f6f7f3; }
+.official-facts-grid div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.official-facts-grid dt { color: #8a9287; }
+.official-facts-grid dd { margin: 0; text-align: right; color: #2b3a2f; }
+.notice.warn { background: #fbefe6; color: #8a3b12; border-color: #f0c9ad; }
+.registration-official { margin: 12px 0; }
+.text-warn { color: #b4541a; }
+
+/* 검증 결론: 아이콘 색으로 허위 의심(빨강)·확인 필요(주황)·정보 부족(회색)·공식 확인(초록)을 구분한다. */
+.verdict { display: flex; gap: 14px; align-items: center; margin: 8px 0 6px; }
+.verdict-icon { width: 42px; height: 42px; flex-shrink: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; }
+.verdict small { color: #8a9287; font-size: 12px; }
+.verdict strong { display: block; font-size: 17px; color: #22301f; margin-top: 2px; }
+.verdict p { margin: 2px 0 0; font-size: 13px; color: #6f786c; }
+.verdict-danger .verdict-icon { background: #fbe4e1; color: #b42318; }
+.verdict-warning .verdict-icon { background: #fbefe0; color: #b4541a; }
+.verdict-weak .verdict-icon, .verdict-none .verdict-icon { background: #eef0ea; color: #6f786c; }
+.verdict-ok .verdict-icon { background: #e4f1e7; color: #2f7a4b; }
+.verdict-table { margin: 12px 0; border-top: 1px solid #e6e9e1; }
+.verdict-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr) 96px; gap: 10px; align-items: start; padding: 11px 0; border-bottom: 1px solid #e6e9e1; font-size: 14px; }
+.verdict-row.head { font-size: 12px; color: #8a9287; padding: 7px 0; }
+.verdict-row > span:last-of-type { text-align: right; }
+.verdict-row small { grid-column: 2 / 5; font-size: 12px; color: #b4541a; }
+.verdict-row.differ.high small { color: #b42318; }
+.badge.danger { background: #fbe4e1; color: #b42318; }
+.verdict-missing { margin: 10px 0; padding: 10px 14px; border-radius: 10px; background: #f3f4ef; font-size: 13px; color: #3d473a; }
+.verdict-missing span { color: #8a9287; margin-right: 6px; }
+.verdict-missing small { display: block; margin-top: 3px; color: #8a9287; }
+.verdict-safety { margin: 10px 0; padding: 10px 14px; border-radius: 10px; font-size: 13px; }
+.verdict-safety.ok { background: #e9f4ec; color: #2f7a4b; }
+.verdict-safety.warn { background: #fbe4e1; color: #8f1d14; }
+@media (max-width: 560px) {
+  .verdict-row { grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr); }
+  .verdict-row > span:last-of-type { grid-column: 2 / 4; text-align: left; }
+}
+.text-danger { color: #b42318; }
+
+/* 매물 삭제는 되돌릴 수 없어 빨간 테두리 버튼으로 눈에 띄게 둔다. */
+.danger-button { border: 1px solid #e3a59c; background: #fff; color: #b42318; border-radius: 10px; padding: 10px 16px; font-weight: 600; cursor: pointer; }
+.danger-button:hover { background: #fbe4e1; }
+.modal-actions .danger-button { margin-right: auto; }
+.detail-manage { display: flex; gap: 8px; margin-top: 12px; }
+.detail-manage button { padding: 8px 14px; font-size: 13px; }
+/* 매물 카드의 관리 메뉴(⋯). 등록자·관리자에게만 보인다. */
+.card-menu { position: absolute; top: 48px; right: 12px; z-index: 7; }
+.card-menu > button { border: 0; border-radius: 999px; width: 32px; height: 32px; background: #ffffffe6; color: #3d473a; font-size: 18px; line-height: 1; cursor: pointer; }
+.card-menu-list { position: absolute; right: 0; top: 38px; min-width: 128px; background: #fff; border: 1px solid #e6e9e1; border-radius: 10px; padding: 4px; box-shadow: 0 8px 24px #1f2a1f1f; display: grid; }
+.card-menu-list button { border: 0; background: none; text-align: left; padding: 9px 12px; border-radius: 8px; font-size: 13px; cursor: pointer; color: #2b3a2f; }
+.card-menu-list button:hover { background: #f3f4ef; }
+.card-menu-list button.danger { color: #b42318; }

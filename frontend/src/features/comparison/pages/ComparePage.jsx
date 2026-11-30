@@ -1,11 +1,13 @@
 import { useRooms } from "../../../app/state/RoomContext.jsx";
 import {
-  audit,
   buildingStatistics,
+  verdict,
   categories,
   checkedCount,
   checklistItems,
+  buildingAge,
   fixedCost,
+  isNonResidentialUse,
   money,
   validateComparison,
 } from "../../../shared/lib/domain.js";
@@ -24,14 +26,22 @@ export default function ComparePage({ navigate }) {
     ["면적 / 종류", (r) => `${r.area ?? "—"}㎡ · ${r.areaType}`],
     ["층수", (r) => `${r.floor ?? "—"}층`],
     [
-      "공식정보 일치율",
+      "건축물대장 검증",
       (r) => {
-        const a = audit(r);
-        return a.rate == null
-          ? "N/A · 비교 자료 없음"
-          : `${a.rate}% · 비교 가능 ${a.count}개 항목`;
+        const v = verdict(r);
+        return <span className={v.tone === "danger" ? "text-danger" : v.tone === "warning" ? "text-warn" : undefined}>{v.badge}</span>;
       },
     ],
+    // 건축물대장 공식 정보. 확인하지 않은 매물은 '미확인'으로 표시한다.
+    ...[
+      ["호실 용도", (o) => (o.unitUse ? (isNonResidentialUse(o.unitUse) ? <strong className="text-warn">{o.unitUse} · 주의</strong> : o.unitUse) : "자료 없음")],
+      ["건물 나이", (o) => { const age = buildingAge(o.approvedOn); return age == null ? "자료 없음" : `${age}년 (${o.approvedOn.slice(0, 4)}년 준공)`; }],
+      ["승강기", (o) => (o.elevators == null ? "자료 없음" : o.elevators > 0 ? `${o.elevators}대` : "없음")],
+      ["주차", (o) => (o.parking == null ? "자료 없음" : `${o.parking}대`)],
+      ["세대수", (o) => (o.households == null ? "자료 없음" : `${o.households}세대`)],
+      ["구조", (o) => o.structure || "자료 없음"],
+      ["내진설계", (o) => (o.seismicDesign == null ? "자료 없음" : o.seismicDesign ? "적용" : "미적용")],
+    ].map(([label, get]) => [label, (r) => (r.official?.buildingId ? get(r.official) : "미확인")]),
     [
       "거주 후기",
       (r) => `${stats(r).count}건 · 건물 기준`,
@@ -71,8 +81,9 @@ export default function ComparePage({ navigate }) {
           매물 선택하기
         </button>
       </PageHeading>
+      {/* 비교 후보는 관심 매물이다. 다른 매물은 매물 둘러보기에서 찜하면 여기에 나온다. */}
       <div className="compare-picker">
-        {rooms.map((r) => (
+        {rooms.filter((r) => r.favorite || selected.includes(r.id)).map((r) => (
           <label key={r.id}>
             <input
               type="checkbox"

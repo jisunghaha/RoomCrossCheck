@@ -126,7 +126,7 @@ export default function RoomForm({ room, initialValues, onPreview, heading, help
             {onPreview ? "이전 단계" : "취소"}
           </button>
           <button className="primary" type="submit">
-            {onPreview ? "최종 확인으로 이동" : room ? "변경 저장" : "매물 저장"}
+            {onPreview ? "건물 확인으로 이동" : room ? "변경 저장" : "매물 저장"}
           </button>
         </div>
       </form>
