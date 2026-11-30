@@ -65,14 +65,16 @@ test("reviewed ad opens editable listing form, preserves failed input, and saves
   await user.type(dialog.getByLabelText("주소 / 건물명 *"), "가상 주소");
   await user.clear(dialog.getByLabelText("면적 (㎡)"));
   await user.type(dialog.getByLabelText("면적 (㎡)"), "21");
-  await user.click(dialog.getByRole("button", { name: "최종 확인으로 이동" }));
+  await user.click(dialog.getByRole("button", { name: "건물 확인으로 이동" }));
+  await user.click(screen.getByRole("button", { name: /확인 없이 다음으로|확인 건너뛰기/ }));
   expect(requests.filter(([, o]) => o.method === "POST")).toHaveLength(0);
   await user.click(dialog.getByRole("button", { name: "확정 저장" }));
   expect(await screen.findByText(/서버 요청에 실패했어요. \(500\)/)).toBeInTheDocument();
   await user.click(dialog.getByRole("button", { name: "내용 수정" }));
   expect(dialog.getByLabelText("면적 (㎡)")).toHaveValue(21);
   failSave = false;
-  await user.click(dialog.getByRole("button", { name: "최종 확인으로 이동" }));
+  await user.click(dialog.getByRole("button", { name: "건물 확인으로 이동" }));
+  await user.click(screen.getByRole("button", { name: /확인 없이 다음으로|확인 건너뛰기/ }));
   await user.click(dialog.getByRole("button", { name: "확정 저장" }));
   expect(await screen.findByRole("button", { name: "가상 확인 매물" })).toBeInTheDocument();
   const payload = JSON.parse(requests.filter(([, o]) => o.method === "POST").at(-1)[1].body);

@@ -1837,3 +1837,13 @@ summary {
 .favorite-toggle.on { color: #c2410c; }
 .review-scope { display: flex; gap: 6px; margin: 0 0 16px; }
 .review-scope .selected { background: var(--green, #3b6b4f); color: #fff; }
+
+/* 건축물대장 대조 결과: 공식 정보는 2열 표로, 근생 경고는 눈에 띄게 보여 준다. */
+.official-summary h3 .badge { margin-left: 4px; }
+.official-facts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 20px; margin: 16px 0 0; padding: 14px 16px; border-radius: 12px; background: #f6f7f3; }
+.official-facts-grid div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.official-facts-grid dt { color: #8a9287; }
+.official-facts-grid dd { margin: 0; text-align: right; color: #2b3a2f; }
+.notice.warn { background: #fbefe6; color: #8a3b12; border-color: #f0c9ad; }
+.registration-official { margin: 12px 0; }
+.text-warn { color: #b4541a; }

@@ -151,9 +151,7 @@ export function RoomProvider({ children, repository: suppliedRepository }) {
         toast,
         notify,
         saveRoom,
-        searchOfficial: (id, query) => repository.searchOfficial(id, query),
-        // 공식 기록 저장 응답에는 찜·권한 표시가 없으므로 기존 값 위에 덮어쓴다.
-        saveOfficial: (id, selection) => persist("saveOfficial", [id, selection], (s, room) => ({ ...s, rooms: s.rooms.map(r => r.id === id ? { ...r, ...room, favorite: r.favorite, favoriteCount: r.favoriteCount, mine: r.mine, editable: r.editable } : r) }), "공식 정보를 저장하고 등록 정보와 비교했어요."),
+        searchOfficial: query => repository.searchOfficial(query),
         toggleFavorite,
         deleteRoom,
         toggleSelected,

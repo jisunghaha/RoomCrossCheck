@@ -24,7 +24,7 @@ SFR-001 권한 보완, SFR-009~011 방문·비교, SFR-017~019 후기·통계·�
 
 - `GET /api/listings`: 전체 매물을 최신순으로 반환합니다. 각 매물에 요청한 회원 기준 `mine`(내가 등록), `editable`(등록자 또는 관리자), `favorite`(내가 찜), `favoriteCount`(찜한 회원 수)를 붙입니다.
 - `GET /api/listings/{id}`: 누구 매물이든 조회할 수 있습니다.
-- `PATCH/DELETE /api/listings/{id}`, `POST /api/listings/{id}/official/search`, `PUT /api/listings/{id}/official`: 등록자와 관리자만 가능하며, 그 밖에는 403입니다. 건축물대장 외부 호출 전에 확인합니다.
+- `PATCH/DELETE /api/listings/{id}`: 등록자와 관리자만 가능하며, 그 밖에는 403입니다. 건축물대장 확인은 등록·수정 요청에 함께 보냅니다([건축물대장 조회·비교](BUILDING_LEDGER.md#서버-계약)).
 - `POST /api/listings`: 같은 주소(동·호 포함)의 매물이 이미 있으면 등록자와 관계없이 409입니다. 등록하면 등록자의 관심 매물에 자동으로 들어갑니다.
 - `DELETE /api/listings/{id}`: 그 매물의 찜과 모든 회원의 방문 기록도 함께 삭제합니다. 공개 후기는 남습니다.
 

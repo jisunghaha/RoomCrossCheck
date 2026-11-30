@@ -5,7 +5,9 @@ import {
   categories,
   checkedCount,
   checklistItems,
+  buildingAge,
   fixedCost,
+  isNonResidentialUse,
   money,
   validateComparison,
 } from "../../../shared/lib/domain.js";
@@ -32,6 +34,16 @@ export default function ComparePage({ navigate }) {
           : `${a.rate}% · 비교 가능 ${a.count}개 항목`;
       },
     ],
+    // 건축물대장 공식 정보. 확인하지 않은 매물은 '미확인'으로 표시한다.
+    ...[
+      ["호실 용도", (o) => (o.unitUse ? (isNonResidentialUse(o.unitUse) ? <strong className="text-warn">{o.unitUse} · 주의</strong> : o.unitUse) : "자료 없음")],
+      ["건물 나이", (o) => { const age = buildingAge(o.approvedOn); return age == null ? "자료 없음" : `${age}년 (${o.approvedOn.slice(0, 4)}년 준공)`; }],
+      ["승강기", (o) => (o.elevators == null ? "자료 없음" : o.elevators > 0 ? `${o.elevators}대` : "없음")],
+      ["주차", (o) => (o.parking == null ? "자료 없음" : `${o.parking}대`)],
+      ["세대수", (o) => (o.households == null ? "자료 없음" : `${o.households}세대`)],
+      ["구조", (o) => o.structure || "자료 없음"],
+      ["내진설계", (o) => (o.seismicDesign == null ? "자료 없음" : o.seismicDesign ? "적용" : "미적용")],
+    ].map(([label, get]) => [label, (r) => (r.official?.buildingId ? get(r.official) : "미확인")]),
     [
       "거주 후기",
       (r) => `${stats(r).count}건 · 건물 기준`,

@@ -5,6 +5,7 @@ import Layout from "./layout/Layout.jsx";
 import Modal from "../shared/ui/Modal.jsx";
 import RoomDetail from "../features/listing/components/RoomDetail.jsx";
 import RoomForm from "../features/listing/components/RoomForm.jsx";
+import EditRoomFlow from "../features/listing/components/EditRoomFlow.jsx";
 import ReviewForm from "../features/review/components/ReviewForm.jsx";
 import RoomsPage from "../features/listing/pages/RoomsPage.jsx";
 import ComparePage from "../features/comparison/pages/ComparePage.jsx";
@@ -90,9 +91,18 @@ export default function App() {
           }
           onClose={close}
         >
-          {modal.type === "form" && (
-            <RoomForm
+          {modal.type === "form" && room && (
+            <EditRoomFlow
               room={room}
+              onCancel={close}
+              onDone={() => {
+                close();
+                navigate("rooms");
+              }}
+            />
+          )}
+          {modal.type === "form" && !room && (
+            <RoomForm
               initialValues={modal.initialValues}
               onCancel={close}
               onDone={() => {

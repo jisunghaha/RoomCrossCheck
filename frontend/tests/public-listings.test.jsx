@@ -48,3 +48,39 @@ test("another member's listing hides edit, delete and the building-register look
   expect(dialog.getByRole("button", { name: "♡ 관심 매물 담기" })).toBeInTheDocument();
   expect(dialog.getByRole("button", { name: "방문 기록하기" })).toBeInTheDocument();
 });
+
+test("registration checks the building register before saving and sends only the chosen result", async () => {
+  const saveRoom = vi.fn(async values => ({ ...base, ...values, id: "n1", building: "ledger:b1", mine: true, editable: true, favorite: true, favoriteCount: 1 }));
+  const building = { id: "b1", name: "성주원룸", address: "부산광역시 부산진구 대학로46번길 39", jibunAddress: "가야동 444-31", use: "공동주택", approvedOn: "20130214", elevators: 1, parking: 4 };
+  const searchOfficial = vi.fn()
+    .mockResolvedValueOnce({ searchId: "s1", buildings: [building], units: [], message: "건물 선택", fetchedAt: "2026-11-30T00:00:00Z" })
+    .mockResolvedValueOnce({ searchId: "s2", buildings: [building], units: [{ id: "u1", dong: "", ho: "602호", area: 23.92, floor: 6, use: "제2종근린생활시설" }],
+      message: "호실 선택", fetchedAt: "2026-11-30T00:00:00Z" });
+  const repo = {
+    mode: "listing-api",
+    initialState: () => ({ rooms: [], reviews: [], visits: {}, reviewStats: {}, checklist: null, comparison: [] }),
+    load: vi.fn().mockResolvedValue({ rooms: [], reviews: [], visits: {}, reviewStats: {}, checklist: null, comparison: [] }),
+    saveRoom, searchOfficial,
+  };
+  vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, status: 200, json: async () => [] });
+  history.replaceState(null, "", "/#register");
+  const user = userEvent.setup();
+  render(<RoomProvider repository={repo}><App /></RoomProvider>);
+  await user.type(await screen.findByLabelText("주소 / 건물명 *"), "부산진구 대학로 46번길 39 602호");
+  await user.click(screen.getByRole("button", { name: "값 확인으로 이동" }));
+  await user.type(screen.getByLabelText("매물 이름 *"), "근생 의심 방");
+  await user.click(screen.getByRole("button", { name: "건물 확인으로 이동" }));
+  await user.type(screen.getByLabelText("법정동코드 10자리"), "2623010500");
+  await user.type(screen.getByLabelText("지번 본번"), "444");
+  await user.clear(screen.getByLabelText("지번 부번"));
+  await user.type(screen.getByLabelText("지번 부번"), "31");
+  await user.click(screen.getByRole("button", { name: "건축물대장 조회" }));
+  await screen.findByText("건물 선택");
+  await user.click(screen.getByRole("button", { name: "선택한 건물의 호실 조회" }));
+  await user.click(await screen.findByRole("button", { name: "이 호실로 확인" }));
+  expect(screen.getByText("주거용이 아닐 수 있는 방이에요.")).toBeInTheDocument();
+  expect(saveRoom).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "확정 저장" }));
+  expect(saveRoom.mock.calls[0][0]).toMatchObject({ name: "근생 의심 방", officialSearchId: "s2", officialBuildingId: "b1", officialUnitId: "u1" });
+  expect(saveRoom.mock.calls[0][0]).not.toHaveProperty("official");
+});

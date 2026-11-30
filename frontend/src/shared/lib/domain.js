@@ -39,6 +39,43 @@ export const money = (v) =>
     : `${new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 1 }).format(v / 10000)}만`;
 export const fixedCost = (r) =>
   r.rent == null || r.fee == null ? null : r.rent + r.fee;
+/** 대장상 호실 용도가 근린생활시설이면 주거용 임대가 아닐 수 있다(이른바 근생 원룸). */
+export const isNonResidentialUse = (use) => typeof use === "string" && use.includes("근린생활시설");
+/** 사용승인일(YYYYMMDD)을 2013.02.14 형식으로 바꾼다. 형식이 다르면 원래 값을 돌려준다. */
+export function formatApprovedOn(value) {
+  const m = String(value || "").match(/^(\d{4})(\d{2})(\d{2})$/);
+  return m ? `${m[1]}.${m[2]}.${m[3]}` : value || null;
+}
+/** 사용승인일로부터 지난 햇수. 날짜가 없거나 형식이 다르면 null이다. */
+export function buildingAge(value, today = new Date()) {
+  const m = String(value || "").match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (!m) return null;
+  let years = today.getFullYear() - Number(m[1]);
+  if (today.getMonth() + 1 < Number(m[2]) || (today.getMonth() + 1 === Number(m[2]) && today.getDate() < Number(m[3]))) years -= 1;
+  return Math.max(0, years);
+}
+const SHORT_PROVINCES = [["서울시?", "서울특별시"], ["부산시?", "부산광역시"], ["대구시?", "대구광역시"], ["인천시?", "인천광역시"],
+  ["광주시?", "광주광역시"], ["대전시?", "대전광역시"], ["울산시?", "울산광역시"], ["세종시?", "세종특별자치시"], ["경기", "경기도"], ["강원", "강원도"],
+  ["충북", "충청북도"], ["충남", "충청남도"], ["전북", "전라북도"], ["전남", "전라남도"], ["경북", "경상북도"], ["경남", "경상남도"], ["제주도?", "제주특별자치도"]];
+const PROVINCE = /^(서울특별시|부산광역시|대구광역시|인천광역시|광주광역시|대전광역시|울산광역시|세종특별자치시|경기도|강원특별자치도|강원도|충청북도|충청남도|전북특별자치도|전라북도|전라남도|경상북도|경상남도|제주특별자치도)/;
+function normalizeAddress(value) {
+  let text = String(value || "").trim();
+  for (const [short, full] of SHORT_PROVINCES) text = text.replace(new RegExp(`^${short}\\s`), `${full} `);
+  return text.replace(/\([^)]*\)/g, "").replace(/번지/g, "").replace(/\s+/g, "").replace(PROVINCE, "");
+}
+/**
+ * 서버(BuildingLedgerService.addressMatches)와 같은 규칙으로 등록 주소와 공식 주소가 같은 건물인지 미리 본다.
+ * 저장할 때 서버가 다시 판정하므로 화면 미리보기에만 쓴다.
+ */
+export function addressMatches(ad, road, jibun) {
+  const a = normalizeAddress(ad);
+  return [road, jibun].some((official) => {
+    const o = normalizeAddress(official);
+    if (!o) return false;
+    if (a === o) return true;
+    return a.startsWith(o) && /^(?:[, ]*(?:지하)?[0-9A-Za-z-]+(?:동|층|호))+$/.test(a.slice(o.length));
+  });
+}
 export function audit(r) {
   if (!r.official) return { rows: [], rate: null, count: 0 };
   const o = r.official;
@@ -82,11 +119,22 @@ export function audit(r) {
     const clean = value => String(value || "").replace(/[\s동호]/g, "");
     const same = clean(ho) === clean(o.ho) && (!dong || clean(dong) === clean(o.dong));
     rows.splice(1, 0, {
-      label: "동·호실", ad: ho ? `${dong ? `${dong}동 ` : ""}${ho}호` : "등록 주소에 호실 없음",
-      official: `${o.dong || ""}동 ${o.ho || ""}`, comparable: Boolean(ho && o.ho), match: same,
+      label: "동·호실", ad: ho ? `${dong ? `${dong}동 ` : ""}${ho}호` : "호실 미입력",
+      official: [o.dong ? `${o.dong}동` : "", o.ho || ""].filter(Boolean).join(" ") || "자료 없음",
+      comparable: Boolean(ho && o.ho), match: same,
       reason: !ho ? "등록 주소에 호실이 없어 선택한 공식 호실과의 동일 여부는 확인할 수 없습니다."
         : same ? "등록 주소의 동·호실과 선택한 공식 호실이 일치합니다."
         : "등록 주소의 동·호실과 선택한 공식 호실이 다릅니다. 조회 대상을 다시 확인해 주세요.",
+    });
+  }
+  // 호실 용도는 광고와 비교하는 값이 아니라 주거용으로 쓸 수 있는지 확인하는 항목이다.
+  if (o.scope === "호실" && o.unitUse) {
+    const warn = isNonResidentialUse(o.unitUse);
+    rows.push({
+      label: "호실 용도", ad: "주거용(원룸) 광고", official: o.unitUseDetail ? `${o.unitUse} · ${o.unitUseDetail}` : o.unitUse,
+      comparable: true, match: !warn,
+      reason: warn ? "대장상 근린생활시설이라 주거용이 아닐 수 있어요. 전입신고·전세보증보험·확정일자 가능 여부를 꼭 확인하세요."
+        : "대장상 주거로 쓸 수 있는 용도입니다.",
     });
   }
   let count = rows.filter((x) => x.comparable).length;

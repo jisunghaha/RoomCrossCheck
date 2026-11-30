@@ -37,7 +37,8 @@ test("failed async save keeps form input and does not announce success", async (
   await user.type(screen.getByLabelText("주소 / 건물명 *"), "주소");
   await user.click(screen.getByRole("button", { name: "값 확인으로 이동" }));
   await user.type(screen.getByLabelText("매물 이름 *"), "보존할 입력");
-  await user.click(screen.getByRole("button", { name: "최종 확인으로 이동" }));
+  await user.click(screen.getByRole("button", { name: "건물 확인으로 이동" }));
+  await user.click(screen.getByRole("button", { name: /확인 없이 다음으로|확인 건너뛰기/ }));
   await user.click(screen.getByRole("button", { name: "확정 저장" }));
   expect(await screen.findByText("서버 저장 실패")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "내용 수정" }));

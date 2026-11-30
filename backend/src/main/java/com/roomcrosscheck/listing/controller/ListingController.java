@@ -2,6 +2,8 @@ package com.roomcrosscheck.listing.controller;
 
 import com.roomcrosscheck.auth.service.CurrentMember;
 import com.roomcrosscheck.auth.service.MemberPrincipal;
+import com.roomcrosscheck.building.BuildingLedgerService;
+import com.roomcrosscheck.building.OfficialRecord;
 import com.roomcrosscheck.favorite.domain.ListingFavorite;
 import com.roomcrosscheck.favorite.repository.ListingFavoriteRepository;
 import com.roomcrosscheck.listing.domain.Advertisement;
@@ -31,6 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
  * <p>매물은 로그인한 모든 회원에게 공개된다. 수정·삭제는 등록한 회원과 관리자만 할 수 있다.
  * 같은 주소(동·호 포함)는 전체에서 한 건만 등록할 수 있고, 한 광고로는 매물을 하나만 만든다.
  * DB 고유 제약도 같은 규칙을 강제하므로 동시 요청도 막힌다. 매물을 등록하면 등록자의 관심 매물에 자동으로 들어간다.
+ * 건축물대장 확인은 등록·수정 요청에 조회 결과(조회 ID·건물·호실)를 함께 보내 저장과 동시에 붙인다.
  */
 @RestController
 @RequestMapping("/api/listings")
@@ -41,9 +44,12 @@ public class ListingController {
     private final ListingVisitRepository visits;
     private final ListingFavoriteRepository favorites;
     private final AdvertisementRepository advertisements;
+    private final BuildingLedgerService ledger;
 
     public ListingController(ListingRepository repository, ListingAccess access, CurrentMember member,
-            ListingVisitRepository visits, ListingFavoriteRepository favorites, AdvertisementRepository advertisements) {
+            ListingVisitRepository visits, ListingFavoriteRepository favorites, AdvertisementRepository advertisements,
+            BuildingLedgerService ledger) {
+        this.ledger = ledger;
         this.repository = repository;
         this.access = access;
         this.member = member;
@@ -86,7 +92,10 @@ public class ListingController {
             }
         }
         if (repository.existsByAddressKey(BuildingKey.ofFullAddress(request.address()))) throw duplicateAddress();
-        Listing saved = repository.saveAndFlush(new Listing(request, actor.userId(), advertisementId));
+        OfficialRecord official = official(request, actor.userId());
+        Listing listing = new Listing(request, actor.userId(), advertisementId);
+        listing.attachOfficial(official);
+        Listing saved = repository.saveAndFlush(listing);
         favorites.saveAndFlush(new ListingFavorite(saved.id, actor.userId()));
         return view(saved, actor);
     }
@@ -97,7 +106,7 @@ public class ListingController {
         if (repository.existsByAddressKeyAndIdNot(BuildingKey.ofFullAddress(request.address()), listing.id)) {
             throw duplicateAddress();
         }
-        listing.update(request);
+        listing.edit(request, official(request, member.requireId()));
         return view(repository.saveAndFlush(listing), member.require());
     }
 
@@ -130,6 +139,13 @@ public class ListingController {
         Listing listing = access.requireVisible(id);
         favorites.deleteFavorite(listing.id, member.requireId());
         return view(listing, member.require());
+    }
+
+    /** 요청에 조회 결과가 있으면 서버 보관 결과로 공식 기록을 만든다. 없으면 null(확인 건너뜀)이다. */
+    private OfficialRecord official(ListingRequest request, Long ownerId) {
+        if (request.officialSearchId() == null || request.officialSearchId().isBlank()) return null;
+        return ledger.resolve(ownerId, request.officialSearchId(), request.officialBuildingId(), request.officialUnitId(),
+            request.address().trim());
     }
 
     private ListingView view(Listing listing, MemberPrincipal actor) {

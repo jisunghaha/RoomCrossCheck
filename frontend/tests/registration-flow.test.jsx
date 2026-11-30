@@ -21,7 +21,8 @@ test("manual registration needs no ad, keeps edits when going back, and saves on
   await user.click(screen.getByRole("button", { name: "값 확인으로 이동" }));
   expect(screen.getByLabelText("매물 이름 *")).toHaveValue("단계형 매물");
   expect(screen.getByLabelText("월세 (만원)")).toHaveValue(0);
-  await user.click(screen.getByRole("button", { name: "최종 확인으로 이동" }));
+  await user.click(screen.getByRole("button", { name: "건물 확인으로 이동" }));
+  await user.click(screen.getByRole("button", { name: /확인 없이 다음으로|확인 건너뛰기/ }));
   expect(save).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "확정 저장" }));
   expect(await screen.findByRole("button", { name: "단계형 매물" })).toBeInTheDocument();

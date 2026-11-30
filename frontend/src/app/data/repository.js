@@ -167,10 +167,8 @@ export function createListingRepository({ baseUrl = "/api", fetchImpl = globalTh
   }
   return {
     mode: "listing-api",
-    searchOfficial: (listingId, query) => api(`/listings/${id(listingId)}/official/search`, { method: "POST", json: query }),
-    async saveOfficial(listingId, selection) {
-      return asRoom(await api(`/listings/${id(listingId)}/official`, { method: "PUT", json: selection }));
-    },
+    // 등록·수정 단계에서 매물 없이 조회한다. 고른 결과는 saveRoom에 officialSearchId 등으로 함께 보낸다.
+    searchOfficial: query => api("/official/search", { method: "POST", json: query }),
     initialState: () => ({ rooms: [], reviews: [], visits: {}, reviewStats: {}, checklist: null, comparison: [] }),
     async load() {
       const rooms = await api("/listings");
@@ -188,7 +186,8 @@ export function createListingRepository({ baseUrl = "/api", fetchImpl = globalTh
       };
     },
     async saveRoom(values, listingId) {
-      const payload = Object.fromEntries(["name", "address", "deposit", "rent", "fee", "area", "areaType", "floor", "original", "advertisementId"].map(key => [key, values[key] ?? null]));
+      const payload = Object.fromEntries(["name", "address", "deposit", "rent", "fee", "area", "areaType", "floor", "original",
+        "advertisementId", "officialSearchId", "officialBuildingId", "officialUnitId"].map(key => [key, values[key] ?? null]));
       return asRoom(room({ ...await api(listingId ? `/listings/${id(listingId)}` : "/listings",
         { method: listingId ? "PATCH" : "POST", json: payload }), tags: [] }));
     },
