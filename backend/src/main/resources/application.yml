@@ -37,3 +37,6 @@ building-register:
   base-url: ${BUILDING_REGISTER_BASE_URL:https://apis.data.go.kr/1613000/BldRgstHubService}
 mail:
   from: ${MAIL_FROM:}
+vworld:
+  api-key: ${VWORLD_API_KEY:}
+  domain: ${VWORLD_DOMAIN:}
