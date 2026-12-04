@@ -11,6 +11,7 @@
 | 단일 단계형 등록 | src/features/listing/pages/RegisterRoomPage.jsx |
 | 원→만원→정수 원 변환·공용 입력 | src/features/listing/components/RoomForm.jsx |
 | 광고 원본·추출·사용자 확인 | src/features/extraction/components/AdDraftPanel.jsx |
+| 공식 주소 기반 3D 건물 조회 | src/features/spatial/BuildingMap.jsx, api.js, mapDocument.js |
 | 저장된 확인 값만 폼으로 전달 | src/features/extraction/model/reviewedAdvertisement.js |
 | 스타일 | src/app/styles.css |
 
@@ -21,6 +22,15 @@
 `src/features/auth`는 왼쪽 계정 카드, 로그인·회원가입·내 정보 모달과 인증 API 호출을 관리합니다. 가입은 아이디·비밀번호·닉네임·이메일을 받으며 비밀번호 확인은 서버에 보내지 않습니다. 가입 후 로그인 화면으로 이동하고, 로그인 후 닉네임·내 정보·로그아웃을 표시합니다. 비밀번호와 세션 ID를 localStorage에 보관하지 않습니다. 이메일 소유권 인증·정보 수정·구글 로그인은 후속 작업입니다. [인증 API 문서](../docs/api/AUTH.md)를 참고하세요.
 
 팀의 등록 화면 단계 구조와 RoomForm의 initialValues/onPreview 계약을 참고해 현재 서버 광고 흐름을 연결했습니다. 팀 화면에서 local 시연용인 임시 매물 저장·이미지 미리보기와 달리, 현재 광고 원본은 기존 백엔드에 보관합니다. /rooms의 DRAFT·CONFIRMED 및 사용자 소유권 연결은 합의 전이며, 현재 /listings 저장을 그 계약으로 표시하지 않습니다.
+
+## 3D 건물 조회 — SFR-012
+
+`listing-api` 모드에서 공식 건물 정보가 저장된 매물의 상세 화면에 ‘3D로 보기’를 제공합니다.
+버튼을 누르면 `/api/listings/{id}/location`과 `/map-config`를 로그인 세션으로 조회하고 VWorld 지도 3.0을 표시합니다.
+이동·확대·회전·주소 위치 표시와 ‘대상 위치로’를 지원합니다. 지도용 키는 기존 서버 환경변수에서 받아 브라우저에서 사용하며,
+프론트 `.env`에 별도 키를 넣거나 빌드 인자를 추가하지 않습니다. 이 키는 브라우저에 공개되므로 VWorld 등록 URL 제한을 적용합니다.
+공식 주소가 없거나 로컬 예시 데이터인 경우 지도 조회를 막고 안내합니다. 실패 시 재시도할 수 있고 닫으면 프레임과 요청을 정리합니다.
+그림자·일조 분석과 특정 동·호실의 정확한 3D 객체 식별은 별도 작업입니다. [API·설정 문서](../docs/api/SPATIAL.md)를 참고하세요.
 
 ## 커뮤니티 — SFR-015·016
 
