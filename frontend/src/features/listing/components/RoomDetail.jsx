@@ -2,8 +2,9 @@ import { useRooms } from "../../../app/state/RoomContext.jsx";
 import { fixedCost, money } from "../../../shared/lib/domain.js";
 import { AuditBadge, RatingGrid, RoomScene } from "../../../shared/ui/UI.jsx";
 import OfficialSummary from "./OfficialSummary.jsx";
+import BuildingMap from "../../spatial/BuildingMap.jsx";
 export default function RoomDetail({ room: r, onEdit, onDelete, onVisit }) {
-  const { reviews, toggleFavorite } = useRooms();
+  const { reviews, toggleFavorite, dataMode } = useRooms();
   return (
     <>
       <div className="detail-heading">
@@ -33,6 +34,7 @@ export default function RoomDetail({ room: r, onEdit, onDelete, onVisit }) {
       </div>
       {/* 저장된 매물은 결과만 보여 준다. 건축물대장 확인은 등록·정보 수정 단계에서 한다. */}
       <OfficialSummary room={r} missingHint={r.editable !== false ? "정보 수정에서 건축물대장을 확인할 수 있어요." : undefined} />
+      <BuildingMap key={r.id} room={r} dataMode={dataMode} />
       <details>
         <summary>저장한 광고 원문</summary>
         <p className="original">{r.original}</p>

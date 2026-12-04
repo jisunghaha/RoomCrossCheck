@@ -1,0 +1,14 @@
+.building-map { margin: 24px 0; padding: 18px; border: 1px solid #dce4dc; border-radius: 16px; background: #f7f9f5; }
+.building-map-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.building-map-heading h3 { margin: 0 0 6px; }
+.building-map-heading p { margin: 0; }
+.building-map-heading button { flex-shrink: 0; }
+.building-map-frame { display: block; width: 100%; height: min(58vh, 520px); min-height: 320px; margin-top: 16px; border: 1px solid #dce4dc; border-radius: 12px; background: #eaf0e8; }
+.building-map-address { font-size: 13px; color: #344c3e; overflow-wrap: anywhere; }
+.building-map-error { margin-top: 14px; padding: 14px; border-radius: 10px; background: #fff4ea; color: #8c411d; }
+.building-map-error p { margin: 0 0 10px; }
+@media (max-width: 560px) {
+  .building-map { padding: 12px; }
+  .building-map-heading { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .building-map-frame { min-height: 280px; }
+}
