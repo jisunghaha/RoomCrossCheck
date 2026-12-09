@@ -66,7 +66,7 @@ test("frame uses only the official SDK, preserves attribution and safely seriali
   expect(html).toContain("https://map.vworld.kr/js/webglMapInit.js.do?");
   expect(html).toContain("version=3.0");
   expect(html).toContain("logo:true");
-  expect(html).toContain("facility_build");
+  expect(html).not.toContain("facility_build_all");
   expect(html).not.toContain("</script><script>alert(1)");
   expect(html).not.toContain("</script><img src=x>");
   expect(html).not.toContain("공식 주소");
@@ -75,29 +75,105 @@ test("frame uses only the official SDK, preserves attribution and safely seriali
 });
 
 test("SDK initialization finishes its default layer setup before our camera and building layer are applied", async () => {
-  const messages = vi.fn(), show = vi.fn(), cancelFlight = vi.fn(), lookAt = vi.fn();
+  const messages = vi.fn(), changeLayer = vi.fn(), cancelFlight = vi.fn(), lookAt = vi.fn(), requestRender = vi.fn();
+  const surface = { x: 1, y: 2, height: 100 };
+  const ground = { x: 3, y: 4, height: 50 };
+  const pickPosition = vi.fn(() => surface), pickGround = vi.fn(() => ground);
+  const camera = { cancelFlight, lookAt, lookAtTransform: vi.fn(), getPickRay: vi.fn(() => ({})), heading: 0, pitch: -Math.PI / 4, positionWC: {} };
   let layersReady = false;
+  let terrainHeight = 75;
   const html = createMapDocument({ location, config }, "test-channel", "http://localhost");
-  const dom = new JSDOM(html, { url: "http://localhost", runScripts: "dangerously", beforeParse(window) {
+  const dom = new JSDOM(html, { url: "http://localhost", runScripts: "dangerously", pretendToBeVisual: true, beforeParse(window) {
+    window.Date.now = () => Date.parse("2026-12-03T15:30:00Z");
     window.postMessage = messages;
     window.vw = {
       Map: class {
         setOption() {}
         start() { window.vw.ws3dInitCallBack(); layersReady = true; }
-        getLayerElement() { return layersReady ? { show, hide: vi.fn() } : null; }
+        getLayerElement() { return { show: changeLayer, hide: changeLayer }; }
       },
       CameraPosition: class {}, CoordZ: class {}, Direction: class {},
     };
-    window.ws3d = { viewer: { entities: { add: vi.fn() }, canvas: window.document.createElement("canvas"),
-      camera: { cancelFlight, lookAt, lookAtTransform: vi.fn() } } };
-    window.Cesium = { Cartesian3: { fromDegrees: (x, y) => ({ x, y }) }, Cartesian2: class {},
-      HeadingPitchRange: class {}, Color: { fromCssColorString: () => ({}), WHITE: {}, BLACK: {} },
+    window.ws3d = { viewer: { clock: {}, entities: { add: vi.fn() }, canvas: window.document.createElement("canvas"),
+      camera, scene: { requestRender, pickPositionSupported: true, pickPosition, globe: { getHeight: () => terrainHeight, pick: pickGround } } } };
+    Object.defineProperties(window.ws3d.viewer.canvas, { clientWidth: { value: 800 }, clientHeight: { value: 600 } });
+    window.Cesium = { JulianDate: { fromIso8601: value => new Date(value) }, SunLight: class {}, ShadowMode: { ENABLED: 1 }, Cartographic: { fromDegrees: (x, y) => ({ x, y }) }, Cartesian3: { fromDegrees: (x, y, height) => ({ x, y, height }), distance: () => 425 }, Cartesian2: class { constructor(x, y) { Object.assign(this, { x, y }); } },
+      HeadingPitchRange: class { constructor(heading, pitch, range) { Object.assign(this, { heading, pitch, range }); } }, Color: { fromCssColorString: () => ({}), WHITE: {}, BLACK: {} },
       Matrix4: { IDENTITY: {} }, HeightReference: { CLAMP_TO_GROUND: 1 }, LabelStyle: { FILL_AND_OUTLINE: 1 } };
   } });
   try {
     await vi.waitFor(() => expect(messages).toHaveBeenCalledWith({ type: "vworld-ready", channel: "test-channel" }, "http://localhost"));
-    expect(show).toHaveBeenCalledOnce();
+    expect(layersReady).toBe(true);
+    expect(changeLayer).not.toHaveBeenCalled();
+    const viewer = dom.window.ws3d.viewer;
+    expect(viewer.clock.shouldAnimate).toBe(false);
+    expect(viewer.clock.currentTime.toISOString()).toBe("2026-12-04T00:00:00.000Z");
+    expect(viewer.scene.light).toBeInstanceOf(dom.window.Cesium.SunLight);
+    expect(viewer.scene.globe.enableLighting).toBe(true);
+    expect(viewer.terrainShadows).toBe(dom.window.Cesium.ShadowMode.ENABLED);
+    expect(viewer.shadows).toBe(true);
+    expect(dom.window.document.querySelector("time").dateTime).toBe("2026-12-04T09:00:00+09:00");
     expect(cancelFlight).toHaveBeenCalledOnce();
-    expect(lookAt.mock.calls[0][0]).toEqual({ x: location.longitude, y: location.latitude });
+    expect(lookAt.mock.calls[0][0]).toEqual({ x: location.longitude, y: location.latitude, height: 75 });
+    const click = id => dom.window.document.getElementById(id).click();
+    click("rotate-left");
+    expect(pickPosition).toHaveBeenLastCalledWith(expect.objectContaining({ x: 400, y: 300 }));
+    expect(lookAt.mock.lastCall[0]).toBe(surface);
+    expect(lookAt.mock.lastCall[1]).toMatchObject({ heading: -Math.PI / 12, range: 425 });
+    click("rotate-right");
+    expect(lookAt.mock.lastCall[1].heading).toBeCloseTo(Math.PI / 12);
+    click("view-above");
+    expect(lookAt.mock.lastCall[1].pitch).toBeCloseTo(-55 * Math.PI / 180);
+    click("view-side");
+    expect(lookAt.mock.lastCall[1].pitch).toBeCloseTo(-35 * Math.PI / 180);
+    camera.pitch = -84 * Math.PI / 180;
+    click("view-above");
+    expect(lookAt.mock.lastCall[1].pitch).toBeCloseTo(-85 * Math.PI / 180);
+    camera.pitch = -11 * Math.PI / 180;
+    click("view-side");
+    expect(lookAt.mock.lastCall[1].pitch).toBeCloseTo(-10 * Math.PI / 180);
+    expect(requestRender).toHaveBeenCalledTimes(8);
+    pickPosition.mockReturnValue(undefined);
+    click("rotate-left");
+    expect(lookAt.mock.lastCall[0]).toBe(ground);
+    pickGround.mockReturnValue(undefined);
+    const movesBeforeSky = lookAt.mock.calls.length;
+    click("rotate-left");
+    expect(lookAt).toHaveBeenCalledTimes(movesBeforeSky);
+    click("home");
+    expect(lookAt.mock.lastCall[1]).toMatchObject({ heading: 0, pitch: -Math.PI / 4, range: 850 });
+    terrainHeight = undefined;
+    click("home");
+    expect(lookAt.mock.lastCall[0].height).toBe(0);
+    const rendersBeforeToggle = requestRender.mock.calls.length;
+    click("show-shadows");
+    expect(viewer.shadows).toBe(false);
+    click("show-shadows");
+    expect(viewer.shadows).toBe(true);
+    expect(requestRender).toHaveBeenCalledTimes(rendersBeforeToggle + 2);
+    const dateInput = dom.window.document.getElementById("sunlight-date");
+    const hourInput = dom.window.document.getElementById("sunlight-hour");
+    const changeDate = value => { dateInput.value = value; dateInput.dispatchEvent(new dom.window.Event("change")); };
+    changeDate("2026-06-21");
+    expect(viewer.clock.currentTime.toISOString()).toBe("2026-06-21T00:00:00.000Z");
+    const rendersBeforeDrag = requestRender.mock.calls.length;
+    for (const minutes of [600, 720, 930]) {
+      hourInput.value = String(minutes);
+      hourInput.dispatchEvent(new dom.window.Event("input"));
+    }
+    await vi.waitFor(() => expect(viewer.clock.currentTime.toISOString()).toBe("2026-06-21T06:30:00.000Z"));
+    expect(requestRender).toHaveBeenCalledTimes(rendersBeforeDrag + 1);
+    expect(hourInput.getAttribute("aria-valuetext")).toBe("15:30 한국 시간");
+    expect(dom.window.document.querySelector("time").textContent).toBe("15:30 (한국 시간)");
+    hourInput.value = "0";
+    changeDate("2026-12-21");
+    expect(viewer.clock.currentTime.toISOString()).toBe("2026-12-20T15:00:00.000Z");
+    hourInput.value = "1435";
+    changeDate("2026-12-21");
+    expect(viewer.clock.currentTime.toISOString()).toBe("2026-12-21T14:55:00.000Z");
+    const validTime = viewer.clock.currentTime;
+    changeDate("");
+    expect(viewer.clock.currentTime).toBe(validTime);
+    expect(messages).not.toHaveBeenCalledWith(expect.objectContaining({ type: "vworld-error" }), expect.anything());
   } finally { dom.window.close(); }
 });
