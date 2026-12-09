@@ -1,6 +1,7 @@
 package com.roomcrosscheck.spatial.controller;
 
 import com.roomcrosscheck.auth.config.SecurityConfiguration;
+import com.roomcrosscheck.spatial.dto.BuildingAddress;
 import com.roomcrosscheck.spatial.dto.BuildingLocation;
 import com.roomcrosscheck.spatial.service.BuildingLocationService;
 import com.roomcrosscheck.listing.service.ListingAccess;
@@ -42,6 +43,7 @@ class BuildingLocationControllerTest {
     @Test void guestCannotQueryCoordinates() throws Exception {
         mvc.perform(get("/api/listings/listing-1/location")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/listings/listing-1/map-config")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/listings/listing-1/map-address")).andExpect(status().isUnauthorized());
         verifyNoInteractions(locations);
         verifyNoInteractions(access);
     }
@@ -80,5 +82,13 @@ class BuildingLocationControllerTest {
         var error = org.junit.jupiter.api.Assertions.assertThrows(ResponseStatusException.class, () -> controller.mapConfig("listing-1"));
         org.junit.jupiter.api.Assertions.assertEquals(HttpStatus.SERVICE_UNAVAILABLE, error.getStatusCode());
         verify(access).requireVisible("listing-1");
+    }
+
+    @Test void memberReceivesOfficialAddressForBrowserGeocoding() throws Exception {
+        when(locations.address("listing-1")).thenReturn(new BuildingAddress("listing-1", "building-1", "공식 주소", "road"));
+        mvc.perform(get("/api/listings/listing-1/map-address").session(memberSession()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.address").value("공식 주소"))
+            .andExpect(jsonPath("$.addressType").value("road")).andExpect(jsonPath("$.apiKey").doesNotExist());
+        verify(locations, never()).locate(anyString());
     }
 }

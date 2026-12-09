@@ -1,5 +1,6 @@
 package com.roomcrosscheck.spatial.controller;
 
+import com.roomcrosscheck.spatial.dto.BuildingAddress;
 import com.roomcrosscheck.spatial.dto.BuildingLocation;
 import com.roomcrosscheck.spatial.dto.VWorldMapConfig;
 import com.roomcrosscheck.spatial.service.BuildingLocationService;
@@ -31,6 +32,11 @@ public class BuildingLocationController {
         this.mapDomain = mapDomain.strip();
     }
 
+    /** 브라우저가 VWorld 좌표 조회에 쓸 공식 주소. 좌표 변환은 국내 사용자의 브라우저에서 한다. */
+    @GetMapping("/api/listings/{id}/map-address")
+    public BuildingAddress mapAddress(@PathVariable String id) { return locations.address(id); }
+
+    /** 서버 지오코딩. 국내 서버에서만 동작하며 현재 화면은 사용하지 않는다. */
     @GetMapping("/api/listings/{id}/location")
     public BuildingLocation location(@PathVariable String id) { return locations.locate(id); }
 
