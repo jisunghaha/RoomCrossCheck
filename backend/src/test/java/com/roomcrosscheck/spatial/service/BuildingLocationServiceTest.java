@@ -66,4 +66,19 @@ class BuildingLocationServiceTest {
         }
         verifyNoInteractions(geocoder);
     }
+
+    @Test void mapAddressReturnsOfficialAddressWithoutServerGeocoding() {
+        when(official.address()).thenReturn(" 공식 도로명주소 ");
+        var road = service.address("listing-1");
+        assertEquals("listing-1", road.listingId());
+        assertEquals("building-1", road.buildingId());
+        assertEquals("공식 도로명주소", road.address());
+        assertEquals("road", road.addressType());
+        when(official.address()).thenReturn(" ");
+        when(official.jibunAddress()).thenReturn("공식 지번주소");
+        assertEquals("parcel", service.address("listing-1").addressType());
+        listing.official = null;
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> service.address("listing-1")).getStatusCode().value());
+        verifyNoInteractions(geocoder);
+    }
 }

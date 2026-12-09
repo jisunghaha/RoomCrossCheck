@@ -1,17 +1,21 @@
 import { expect, test, vi } from "vitest";
-import { fetchBuildingMap } from "../src/features/spatial/api.js";
+import { fetchBuildingMap, geocodeInBrowser } from "../src/features/spatial/api.js";
 import { createMapDocument } from "../src/features/spatial/mapDocument.js";
 import { JSDOM } from "jsdom";
 
-const location = { listingId: "listing-1", address: "공식 주소", longitude: 128.99, latitude: 35.19, crs: "EPSG:4326" };
+const target = { listingId: "listing-1", buildingId: "building-1", address: "공식 주소", addressType: "road" };
+const location = { ...target, longitude: 128.99, latitude: 35.19, crs: "EPSG:4326" };
 const config = { apiKey: "test-map-key", domain: "http://example.test" };
 const response = (value, status = 200) => ({ ok: status < 400, status, json: async () => value });
-const fetchFor = (point = location, settings = config) => vi.fn(async url => response(url.endsWith("/location") ? point : settings));
+const fetchFor = (address = target, settings = config) => vi.fn(async url => response(url.endsWith("/map-address") ? address : settings));
+const geocode = vi.fn(async () => ({ longitude: 128.99, latitude: 35.19 }));
 
-test("loads same-origin coordinates and runtime map settings with session cookies and no cache", async () => {
+test("loads the official address and map settings, then geocodes in the browser", async () => {
   const fetchImpl = fetchFor();
-  expect(await fetchBuildingMap("listing-1", { fetchImpl })).toEqual({ location, config });
-  expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual(["/api/listings/listing-1/location", "/api/listings/listing-1/map-config"]);
+  geocode.mockClear();
+  expect(await fetchBuildingMap("listing-1", { fetchImpl, geocode })).toEqual({ location, config });
+  expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual(["/api/listings/listing-1/map-address", "/api/listings/listing-1/map-config"]);
+  expect(geocode).toHaveBeenCalledWith(target, config, expect.objectContaining({ signal: expect.any(AbortSignal) }));
   for (const [, options] of fetchImpl.mock.calls) {
     expect(options.credentials).toBe("include");
     expect(options.cache).toBe("no-store");
@@ -19,19 +23,64 @@ test("loads same-origin coordinates and runtime map settings with session cookie
   expect(localStorage.length).toBe(0);
 });
 
-test("rejects wrong listing, wrong CRS, missing or invalid coordinates and map settings", async () => {
-  for (const point of [{ ...location, listingId: "another" }, { ...location, crs: "EPSG:3857" },
-    { ...location, longitude: "128" }, { ...location, latitude: null }, { ...location, longitude: Infinity }, { ...location, latitude: 91 }]) {
-    await expect(fetchBuildingMap("listing-1", { fetchImpl: fetchFor(point) })).rejects.toThrow("좌표 또는 설정");
+test("rejects wrong listing, address type, missing address and invalid map settings before geocoding", async () => {
+  geocode.mockClear();
+  for (const address of [{ ...target, listingId: "another" }, { ...target, addressType: "jibun" },
+    { ...target, address: " " }, { ...target, address: null }]) {
+    await expect(fetchBuildingMap("listing-1", { fetchImpl: fetchFor(address), geocode })).rejects.toThrow("주소 또는 설정");
   }
   for (const domain of ["javascript:alert(1)", "http://example.test/#rooms", "http://user:password@example.test", "http://example.test/path"]) {
-    await expect(fetchBuildingMap("listing-1", { fetchImpl: fetchFor(location, { ...config, domain }) })).rejects.toThrow("서비스 URL");
+    await expect(fetchBuildingMap("listing-1", { fetchImpl: fetchFor(target, { ...config, domain }), geocode })).rejects.toThrow("서비스 URL");
   }
-  await expect(fetchBuildingMap("listing-1", { fetchImpl: fetchFor(location, { ...config, apiKey: "" }) })).rejects.toThrow("설정 응답");
+  await expect(fetchBuildingMap("listing-1", { fetchImpl: fetchFor(target, { ...config, apiKey: "" }), geocode })).rejects.toThrow("설정 응답");
+  expect(geocode).not.toHaveBeenCalled();
+});
+
+test("browser geocoding failure is passed through", async () => {
+  const failing = vi.fn(async () => { throw new Error("공식 주소에 해당하는 좌표를 찾지 못했습니다."); });
+  await expect(fetchBuildingMap("listing-1", { fetchImpl: fetchFor(), geocode: failing })).rejects.toThrow("좌표를 찾지 못했습니다");
+});
+
+const lastScript = () => [...document.head.querySelectorAll("script")].at(-1);
+const callbackOf = script => new URL(script.src).searchParams.get("callback");
+
+test("JSONP geocoding sends the official address with the registered domain and cleans up", async () => {
+  const pending = geocodeInBrowser(target, config);
+  const script = lastScript();
+  const url = new URL(script.src);
+  expect(url.origin + url.pathname).toBe("https://api.vworld.kr/req/address");
+  expect(Object.fromEntries(url.searchParams)).toMatchObject({ service: "address", request: "getcoord", crs: "EPSG:4326",
+    type: "road", address: "공식 주소", key: "test-map-key", domain: "http://example.test" });
+  const name = callbackOf(script);
+  window[name]({ response: { status: "OK", result: { point: { x: "128.99", y: "35.19" } } } });
+  await expect(pending).resolves.toEqual({ longitude: 128.99, latitude: 35.19 });
+  expect(script.isConnected).toBe(false);
+  expect(() => window[name]({})).not.toThrow();
+});
+
+test("JSONP geocoding rejects not found, invalid points, script errors and cancellation", async () => {
+  for (const [body, message] of [[{ response: { status: "NOT_FOUND" } }, "찾지 못했습니다"],
+    [{ response: { status: "ERROR", error: { text: "secret-key" } } }, "인증키"],
+    [{ response: { status: "OK", result: { point: { x: "200", y: "35" } } } }, "인증키"]]) {
+    const pending = geocodeInBrowser(target, config);
+    window[callbackOf(lastScript())](body);
+    await expect(pending).rejects.toThrow(message);
+  }
+  const broken = geocodeInBrowser(target, config);
+  const script = lastScript();
+  script.onerror();
+  await expect(broken).rejects.toThrow("연결하지 못했습니다");
+  expect(script.isConnected).toBe(false);
+  const controller = new AbortController();
+  const cancelled = geocodeInBrowser(target, config, { signal: controller.signal });
+  const cancelledScript = lastScript();
+  controller.abort();
+  await expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
+  expect(cancelledScript.isConnected).toBe(false);
 });
 
 test("errors use safe messages rather than server error bodies", async () => {
-  for (const [status, message] of [[401, "로그인"], [409, "공식 주소"], [502, "VWorld"], [503, "설정"], [504, "시간"]]) {
+  for (const [status, message] of [[401, "로그인"], [404, "매물"], [409, "공식 주소"], [503, "설정"]]) {
     await expect(fetchBuildingMap("listing-1", { fetchImpl: async () => response({ message: "secret-key" }, status) })).rejects.toThrow(message);
   }
   await expect(fetchBuildingMap("listing-1", { fetchImpl: async () => { throw new TypeError("secret-key"); } })).rejects.toThrow("연결하지 못했습니다");
